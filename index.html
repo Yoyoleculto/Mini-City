@@ -84,6 +84,7 @@ canvas{display:block;touch-action:none}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.js"></script>
 <script>
+const alea0 = Math.random; { let g = 20261; Math.random = () => { g = g + 0x6D2B79F5 | 0; let t = Math.imul(g ^ g >>> 15, 1 | g); t ^= t + Math.imul(t ^ t >>> 7, 61 | t); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }   // même ville pour tous
 THREE.MeshLambertMaterial = function (p) { return new THREE.MeshPhongMaterial(Object.assign({ shininess: 0, specular: 0x000000 }, p)); };
 // ============ RÉGLAGES : modifie ces valeurs librement ============
 const CONFIG = {
@@ -2053,7 +2054,9 @@ CONFIG.eclairage = {
 
   // ---- Lumières réelles : pool de lumières ponctuelles attribuées aux sources les plus proches ----
   const lampes = decors.filter(d => d.type === "lampadaire").map(d => d.lum);
+  const alea1 = Math.random; Math.random = alea0;
   const pool = Array.from({ length: E.lumieres }, () => { const l = new THREE.PointLight(0xffffff, 0, E.portee, 2); scene.add(l); return l; });
+  Math.random = alea1;
   const phares = [0, 1].map(() => { const l = new THREE.SpotLight(0xfff4c8, 0, 70, 0.55, 0.6, 1); scene.add(l, l.target); return l; });
   const cLampe = new THREE.Color(0xffd9a0), cRouge = new THREE.Color(0xff2233), cBleu = new THREE.Color(0x2255ff), cPhare = new THREE.Color(0xfff4c8);
   const best = [];
@@ -4774,6 +4777,37 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
 {
   const M = CONFIG.multi, pairs = new Map(), TYPES_OK = ["voiture","moto","bateau","yacht","avion","helico","police","bus","ambulance","pompier","depanneuse"];
   let sb = null, user = null, canal = null, salon = null, t = 0, debut = 0, battement = 0, dernier = "", calme10 = 0;
+  const TRAFIC = voitures.slice(0, CONFIG.nombreVoitures), GENS = pietons.slice(0, CONFIG.nombrePNJ), HZ = [0.5, 1, 2, 4];
+  let hz = 2, hzHote = 0, envoiT = 0, pingT = 0;
+  try { const h = +localStorage.getItem("minicity_hz"); if (HZ.includes(h)) hz = h; } catch (_) {}
+  const cadence = () => salon && !salon.hote && hzHote || hz;
+  const invite = o => canal && salon && !salon.hote && performance.now() - o.cibT < Math.max(2500, 3000 / cadence());
+  function suivre(o, dt) {
+    const c = o.cib; if (!c) return;
+    const k = Math.hypot(c[1] - o.pos.x, c[2] - o.pos.z) > 20 ? 1 : Math.min(1, 2.5 * cadence() * dt);
+    o.pos.x += (c[1] - o.pos.x) * k; o.pos.z += (c[2] - o.pos.z) * k; o.mesh.rotation.y += ecartAngle(c[3], o.mesh.rotation.y) * k;
+  }
+  const ivM = iaVoiture; iaVoiture = function (v, dt) { if (!invite(v) || v.police) return ivM(v, dt); suivre(v, dt); v.angle = v.mesh.rotation.y; v.direct = true; };
+  const ipM = iaPieton; iaPieton = function (p, dt) { if (!invite(p) || p.mort > 0 || p.cible) return ipM(p, dt); suivre(p, dt); };
+  function monde(m) {                                   // invité : heure, météo, trafic et piétons de l'hôte
+    if (Number.isFinite(m.h)) heure = m.h % 24;
+    if (Object.keys(METEOS).includes(m.met)) { meteo.type = m.met; meteo.t = 99; }
+    for (const [l, liste] of [[m.v, TRAFIC], [m.p, GENS]]) {
+      if (!Array.isArray(l)) continue;
+      for (const e of l.slice(0, 120)) {
+        const o = Array.isArray(e) && liste[e[0]]; if (!o || !e.every(Number.isFinite) || o === joueur.voiture || (liste === TRAFIC && !o.ia)) continue;
+        o.cibT = performance.now(); o.cib = e.length > 1 ? e : null;
+        if (!o.cib) o.pos.set(1e5, 0, 0);
+        else if (liste === GENS && e[4] && o.mort <= 0) { o.mort = 3; o.mesh.rotation.x = -Math.PI / 2; o.pos.y = 0.3; }
+      }
+    }
+  }
+  function paquet() {                                   // hôte : seulement ce qui est près des invités
+    const pres = o => [...pairs.values()].some(q => Math.hypot(o.pos.x - q.d.p[0], o.pos.z - q.d.p[2]) < 160), r = x => Math.round(x * 10) / 10;
+    return { h: r(heure), met: meteo.type,
+      v: TRAFIC.map((v, i) => !v.ia || v.epave ? [i] : pres(v) ? [i, r(v.pos.x), r(v.pos.z), r(v.angle)] : null).filter(Boolean),
+      p: GENS.map((p, i) => p.proche && pres(p) ? [i, r(p.pos.x), r(p.pos.z), r(p.mesh.rotation.y), p.mort > 0 ? 1 : 0] : null).filter(Boolean) };
+  }
   const pseudo = () => user?.user_metadata?.pseudo || "Joueur";
   const client = () => sb || (M.url && window.supabase ? (sb = window.supabase.createClient(M.url, M.cle)) : null);
   const rpc = async (f, a) => { const { data, error } = await sb.rpc(f, a); if (error) { alert(error.message); return null; } return data; };
@@ -4787,7 +4821,8 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     user = r.data.session.user; menu();
   }
   function oter(id) { const q = pairs.get(id); if (!q) return; [q.h, q.v, ...q.pol].forEach(o => o && scene.remove(o.mesh || o)); pairs.delete(id); }
-  function couper() { if (canal) sb.removeChannel(canal); canal = null; salon = null; dernier = ""; [...pairs.keys()].forEach(oter); }
+  function couper() { if (canal) sb.removeChannel(canal); canal = null; salon = null; dernier = ""; [...pairs.keys()].forEach(oter); hzHote = 0;
+    TRAFIC.forEach(v => { if (v.pos.x > 5e4) placer(v); v.cibT = 0; }); GENS.forEach(p => { if (p.pos.x > 5e4) placerPieton(p); p.cibT = 0; }); }
   async function quitter() { if (!salon) return; couper(); await sb.rpc("mc_quitter"); }
   async function brancher(r) {                          // canal privé : Supabase refuse les non-membres
     couper(); salon = r; debut = Date.now();
@@ -4820,6 +4855,8 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     let q = pairs.get(d.id);
     if (!q) { if (pairs.size >= M.max - 1) return; q = { h: creerHumain(0x00c2a8), v: null, sig: "", pol: [] }; pairs.set(d.id, q); message(String(d.n).slice(0, 16) + " est là"); }
     q.d = { p: d.p, cache: !!d.cache, pol }; q.n = String(d.n || "?").slice(0, 16);
+    if (salon && !salon.hote) { if (HZ.includes(d.hz)) hzHote = d.hz; if (d.m) monde(d.m); }
+    else if (TRAFIC[d.ti] && q.ti !== d.ti) { q.ti = d.ti; const v = TRAFIC[d.ti]; if (v.ia) placer(v); }
     const sig = k ? k + c + ty : "";
     if (sig !== q.sig) { if (q.v) scene.remove(q.v.mesh); q.v = k ? engin(k, c, ty) : null; q.sig = sig; if (q.v) q.v.pos.set(d.p[0], d.p[1], d.p[2]); }
     while (q.pol.length < pol.length) q.pol.push(engin("police", 0x1b1f2a));
@@ -4832,17 +4869,20 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     const d = { id: user.id, n: pseudo(), cache: !!dedans || cache, k, c: v?.teinte.getHex(), ty: v?.type || 0,
       p: [r(p.x), r(p.y), r(p.z), r(v ? v.angle : mesh.rotation.y)],
       pol: chaleur >= 1 ? voitures.filter(o => o.police && !o.vol && !o.epave && dist(o.pos, p) < 120).sort((a, b) => dist(a.pos, p) - dist(b.pos, p)).slice(0, 5).map(o => [r(o.pos.x), r(o.pos.z), r(o.angle)]) : [] };
-    const s = JSON.stringify(d); if (s === dernier && (calme10 += 1) < 12) return;   // immobile : 1 envoi / 3 s
-    dernier = s; calme10 = 0; canal.send({ type: "broadcast", event: "s", payload: d });
+    d.ti = TRAFIC.indexOf(v);
+    if (salon.hote) { d.hz = hz; if (!pause && !dedans && !document.hidden) d.m = paquet(); }
+    const s = JSON.stringify(d); if (s === dernier && performance.now() - envoiT < 3000) return;   // immobile : 1 envoi / 3 s
+    dernier = s; envoiT = performance.now(); canal.send({ type: "broadcast", event: "s", payload: d });
   }
-  setInterval(async () => {                             // 4 envois/s, indépendant des menus
-    if (!canal) return; envoyer();
-    if (++battement >= 240) { battement = 0; const { data } = await sb.rpc("mc_ping"); if (data === false) { couper(); message("Tu n'es plus dans la partie"); } }
-  }, 250);
+  async function boucleReseau() {
+    setTimeout(boucleReseau, 1000 / cadence()); if (!canal) return; envoyer();
+    if (performance.now() - pingT > 60000) { pingT = performance.now(); const { data } = await sb.rpc("mc_ping"); if (data === false) { couper(); message("Tu n'es plus dans la partie"); } }
+  }
+  boucleReseau();
   const gc = gererCiel;
   gererCiel = function (dt) {
     gc(dt);
-    const f = Math.min(1, 8 * dt);
+    const f = Math.min(1, 2.5 * cadence() * dt);
     const glisser = (o, x, y, z, a) => { o.position.x += (x - o.position.x) * f; o.position.y += (y - o.position.y) * f; o.position.z += (z - o.position.z) * f; o.rotation.y += ecartAngle(a, o.rotation.y) * f; };
     for (const q of pairs.values()) {
       const d = q.d, [x, y, z, a] = d.p;
@@ -4863,6 +4903,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
       b.push(["✖ " + a.pseudo + (a.etat === "envoye" ? " (en attente)" : ""), () => { if (confirm("Retirer " + a.pseudo + " ?")) agir("mc_ami_retirer", { p_uid: a.uid })(); }]);
       L.push({ ligne: b });
     }
+    const moi = await rpc("mc_moi"); if (moi) L.unshift(["Ton pseudo : " + moi]);
     ouvrir("🤝 Amis", L, false, menu);
   }
   function menu() {
@@ -4879,12 +4920,15 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
       }
       L.push(["Se déconnecter", async () => { await quitter(); await sb.auth.signOut(); user = null; menu(); }]);
     }
+    if (!salon || salon.hote) L.push(["⏱ Envois par seconde (" + Math.round(35 / hz) + " h/mois à 4, " + Math.round(139 / hz) + " h à 2)"],
+      { ligne: HZ.map(h => [(h === hz ? "✔ " : "") + h, () => { hz = h; try { localStorage.setItem("minicity_hz", h); } catch (_) {} menu(); }]) });
     ouvrir("👥 Multijoueur", L, false, menuPrincipal);
   }
   client()?.auth.getSession().then(r => user = r.data.session?.user || null);
   const b = document.createElement("button"); b.className = "mini"; b.textContent = "👥 MULTI"; b.style.cssText = "left:12px;top:150px"; b.onclick = menu; document.body.append(b);
 }
 
+Math.random = alea0;
 afficherParties();
 requestAnimationFrame(boucle);
 </script>
