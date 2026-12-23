@@ -4000,6 +4000,7 @@ CONFIG.gainsMissions.ambulance = 650;
     { k: "gilet", nom: "🦺 Gilet pare-balles", prix: 250, desc: "absorbe 70 % des dégâts (100 pts)", use: () => { if (gilet >= 100) { message("Gilet déjà neuf"); return false; } gilet = 100; return true; } }
   ];
   const item = k => ITEMS.find(i => i.k === k);
+  window.OBJ = OBJ; window.ITEMS = ITEMS.map(i => i.k);
   const SHOPS = [
     { nom: "Supérette", sign: "SUPÉRETTE", cz: -80, col: 0xe9c46a, roof: 0x2a9d8f, items: ["sandwich", "boisson", "appats"] },
     { nom: "Pharmacie", sign: "PHARMA", cz: -30, col: 0xf4f6f8, roof: 0x2bb34a, items: ["pansement", "trousse", "complete"] },
@@ -4822,8 +4823,8 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   const ivM = iaVoiture; iaVoiture = function (v, dt) { if ((v.pris || estInvite()) && !aMoi(v)) return; ivM(v, dt); };
   const ipM = iaPieton; iaPieton = function (p, dt) { if (estInvite() && !p.cible && p.mort <= 0) return; ipM(p, dt); };
   const perso = v => v.slot !== undefined || v.achat || v.mien || v.hg || v.panne || v === maVoiture || v === joueur.voiture || v === mission?.auto;
-  const ab0 = abimer; abimer = function (v, n) { if (v.pos.x > 5e4 || (estInvite() && v.nid !== undefined && !aMoi(v))) return; ab0(v, n); };   // véhicule caché ou géré par l'hôte : aucun dégât local
-  const trace = [];
+  const ab0 = abimer; abimer = function (v, n) { if (v.pos.x > 5e4) return; if (estInvite() && v.nid !== undefined && !aMoi(v)) return void degats.push([v.nid, Math.round(n)]); ab0(v, n); };   // véhicule caché ou géré par l'hôte : aucun dégât local
+  const trace = [], degats = [];
   let R = null;                                         // mes véhicules mis de côté pendant que je suis invité
   function isoler() {
     if (mission) finMission(false); if (dedans) quitterMaison(); quitterCachette(); if (joueur.voiture) sortir();
@@ -4930,13 +4931,14 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   function oter(id) { const q = pairs.get(id); if (!q) return; [q.h, q.v, q.nom, ...q.pol, ...(q.g || []), ...(q.ag || [])].forEach(o => o && scene.remove(o.mesh || o)); pairs.delete(id); }
   function couper() { if (canal) sb.removeChannel(canal); canal = null; salon = null; dernier = ""; [...pairs.keys()].forEach(oter);
     lacher(); if (R) { const d = donnees(); R = null; appliquer(d); hud(); } }
-  async function quitter() { if (!salon) return; couper(); await sb.rpc("mc_quitter"); }
+  async function quitter() { if (!salon) return; if (salon.srv) { await sb.rpc("mc_srv_quitter", { p_id: salon.id }); couper(); } else { couper(); await sb.rpc("mc_quitter"); } }
   async function brancher(r) {                          // canal privé : Supabase refuse les non-membres
     couper(); salon = r; debut = Date.now();
     const { data } = await sb.auth.getSession(); sb.realtime.setAuth(data.session.access_token);
     const c = canal = sb.channel("mc:" + r.salon, { config: { private: true, presence: { key: user.id } } });
-    c.on("presence", { event: "sync" }, () => { const l = Object.keys(c.presenceState()); [...pairs.keys()].forEach(k => { if (!l.includes(k)) oter(k); }); clefT = 0; })
+    c.on("presence", { event: "sync" }, () => { const l = Object.keys(c.presenceState()); [...pairs.keys()].forEach(k => { if (!l.includes(k)) oter(k); }); clefT = 0; if (salon?.srv) rafraichir(); })
       .on("broadcast", { event: "s" }, ({ payload }) => recevoir(payload))
+      .on("broadcast", { event: "maj" }, () => rafraichir())
       .on("broadcast", { event: "fin" }, () => { couper(); message("L'hôte a changé le code ou fermé la partie"); })
       .subscribe(s => { if (s === "SUBSCRIBED") { c.track({ t: debut }); message("En ligne : partie " + r.id); } else if (s === "CHANNEL_ERROR") message("Connexion refusée"); });
   }
@@ -4956,7 +4958,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     motosOK = mo; return v;
   }
   function recevoir(d) {                                // données reçues : toujours vérifiées
-    if (!d) return; d = { ...pairs.get(d.id)?.etat, tr: null, m: null, tj: null, ...d };
+    if (!d) return; d = { ...pairs.get(d.id)?.etat, tr: null, m: null, tj: null, deg: null, ...d };
     if (!d || typeof d.id !== "string" || !Array.isArray(d.p) || d.p.length !== 4 || !d.p.every(Number.isFinite) || !Array.isArray(d.pol)) return;
     const k = TYPES_OK.includes(d.k) ? d.k : null, c = d.c >>> 0 & 0xffffff, ty = [0, 1, 2].includes(d.ty) ? d.ty : 0;
     const pol = d.pol.slice(0, 5).filter(o => Array.isArray(o) && (o.length === 3 || o.length === 5) && o.every(Number.isFinite));
@@ -4966,6 +4968,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     if (salon && !salon.hote) { if (d.m) monde(d.m); }
     else for (const n of Array.isArray(d.pris) ? d.pris.slice(0, 40) : []) { const v = reg.get(n); if (v) { v.pris = performance.now(); if (v !== joueur.voiture && !v.mien) v.pos.x = 1e5; } }
     q.etat = d;
+    if (salon?.hote) for (const e of Array.isArray(d.deg) ? d.deg.slice(0, 30) : []) { const v = nums(e, 2) && reg.get(e[0]); if (v && e[1] > 0) abimer(v, Math.min(e[1], 150)); }
     const pts = (Array.isArray(d.tj) ? d.tj : []).slice(-40).filter(e => nums(e, 4));
     q.tj ||= { de: d.p, p: d.p, file: [], f: 0 }; q.tj.recu = performance.now(); if (pts.length || !q.tj.recuTrajet) q.tj.recuTrajet = q.tj.recu; q.tj.file.push(...pts); if (q.tj.file.length > 60) q.tj.file.splice(0, q.tj.file.length - 20);
     const sig = k ? k + c + ty : "";
@@ -5004,14 +5007,14 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     const r = x => Math.round(x * 10) / 10, S = window.skin.S, p = joueur.pos;
     d.sk = [S.peau, S.coupe, S.cheveux, S.haut, S.bas]; d.ar = !CONFIG.armes[arme].melee; d.tr = tirs.splice(0, 10); tirs.length = 0;
     d.g = [...voitures.filter(v => !v.ia && !v.pnj && !v.police && !v.epave && v !== joueur.voiture && (v.slot !== undefined || v === maVoiture || v.achat || v.mien) && dist(v.pos, p) < 160).slice(0, 8)
-        .map(v => [v.moto ? "moto" : v.yacht ? "yacht" : v.bateau ? "bateau" : v.vol || window.spDe(v) || "voiture", v.teinte.getHex(), v.type || 0, r(v.pos.x), r(v.pos.y), r(v.pos.z), r(v.angle)]),
+        .map(v => [v.moto ? "moto" : v.yacht ? "yacht" : v.bateau ? "bateau" : v.vol || window.spDe(v) || "voiture", v.corps.material.color.getHex(), v.type || 0, r(v.pos.x), r(v.pos.y), r(v.pos.z), r(v.angle)]),
       ...remorques.filter(o => dist(o.pos, p) < 160).slice(0, 4).map(o => ["rem_" + (o.t || (o.meuble ? "meuble" : "bateau")), 0, 0, r(o.pos.x), r(o.pos.y), r(o.pos.z), r(o.angle)])];
     d.x = mortsDecor.filter(it => it.mien).map(it => decors.indexOf(it)).slice(0, 30);
   }
   const casser0 = casser; casser = function (it, v) { it.mien = !distant; casser0(it, v); };
   const tirer0 = tirer; tirer = function (x, y, z, a, deg, police, ...r) { if (!police && canal) tirs.push([x, y, z, a].map(n => Math.round(n * 10) / 10)); return tirer0(x, y, z, a, deg, police, ...r); };
   const admin0 = admin; admin = function () {
-    if (!estAdmin) return message("Réservé aux administrateurs");
+    if (!(estAdmin || salon?.droits?.admin)) return message("Réservé aux administrateurs");
     const ou = ouvrir;
     ouvrir = function (titre, liste, roue, retour) {
       ouvrir = ou;
@@ -5024,19 +5027,19 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     };
     admin0();
   };
-  const ouA = ouvrir; ouvrir = function (titre, liste, ...r) { return ouA(titre, estAdmin ? liste : liste.map(e => e.ligne ? { ligne: e.ligne.filter(x => x[0] !== "⚙ Admin") } : e), ...r); };
+  const ouA = ouvrir; ouvrir = function (titre, liste, ...r) { return ouA(titre, estAdmin || salon?.droits?.admin ? liste : liste.map(e => e.ligne ? { ligne: e.ligne.filter(x => x[0] !== "⚙ Admin") } : e), ...r); };
   function envoyer() {
     if (Object.keys(canal.presenceState()).length < 2) return;        // seul : aucun message
     const v = joueur.voiture, p = joueur.pos, r = x => Math.round(x * 10) / 10;
     const k = !v ? null : v.moto ? "moto" : v.yacht ? "yacht" : v.bateau ? "bateau" : v.vol || window.spDe(v) || "voiture";
-    const d = { id: user.id, n: pseudo(), cache: !!dedans || cache, k, c: v?.teinte.getHex(), ty: v?.type || 0,
+    const d = { id: user.id, n: pseudo(), cache: !!dedans || cache, k, c: v?.corps.material.color.getHex(), ty: v?.type || 0,
       p: [r(p.x), r(p.y), r(p.z), r(v ? v.angle : mesh.rotation.y)],
       pol: chaleur >= 1 ? voitures.filter(o => o.police && !o.vol && !o.epave && dist(o.pos, p) < 120).sort((a, b) => dist(a.pos, p) - dist(b.pos, p)).slice(0, 5).map(o => [r(o.pos.x), r(o.pos.z), r(o.angle), ...(o.agent ? [r(o.agent.pos.x), r(o.agent.pos.z)] : [])]) : [] };
-    d.tj = trace.splice(0).slice(-40);
+    d.tj = trace.splice(0).slice(-40); d.deg = degats.splice(0, 30);
     d.pris = voitures.filter(o => o.nid !== undefined && aMoi(o)).map(o => o.nid); partage(d);
     const tout = performance.now() - clefT > 3000; if (tout) clefT = performance.now();
     if (salon.hote) d.m = paquet(tout);
-    let neuf = tout || d.tr.length > 0 || d.tj.length > 0 || !!(d.m && (d.m.v.length || d.m.p.length));
+    let neuf = tout || d.tr.length > 0 || d.tj.length > 0 || d.deg.length > 0 || !!(d.m && (d.m.v.length || d.m.p.length));
     d.pa = pass; d.mz = maisons.map((m, i) => m.achetee ? [i, m.meubles.map(e => [e.k, e.x, e.z, e.a])] : null).filter(Boolean);
     if (pass) d.cache = true;
     for (const c of ["pa", "mz", "n", "cache", "k", "c", "ty", "p", "pol", "sk", "ar", "g", "x", "pris"]) {
@@ -5047,7 +5050,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   }
   async function boucleReseau() {
     setTimeout(boucleReseau, 1000 / cadence()); if (!canal) return; envoyer();
-    if (performance.now() - pingT > 60000) { pingT = performance.now(); await profil(); const { data } = await sb.rpc("mc_ping"); if (data === false) { couper(); message("Tu n'es plus dans la partie"); } }
+    if (performance.now() - pingT > 60000) { pingT = performance.now(); await profil(); await rafraichir(); }
   }
   boucleReseau();
   const gc = gererCiel;
@@ -5085,13 +5088,14 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     if (!client()) L.push(["Renseigne CONFIG.multi (url et cle) dans le fichier"]);
     else if (!user) L.push(["Se connecter", () => compte(false)], ["Créer un compte", () => compte(true)]);
     else {
-      L.push(["Connecté : " + pseudo()], ["🤝 Amis", amis]);
+      L.push(["Connecté : " + pseudo()], ["🤝 Amis", amis], ["🖥 SERVER", serveurs]);
+      if (salon?.srv || (salon && estAdmin)) L.push(["👑 Joueurs", joueurs]);
       if (!salon) L.push(["🏠 Héberger ma partie", heberger], ["🔗 Rejoindre avec un code", () => { const id = prompt("ID de la partie"), code = id && prompt("Code"); if (code) rejoindre(id.trim().toUpperCase(), code); }]);
       else {
-        L.push(["ID : " + salon.id + (salon.hote ? " · Code : " + salon.code : "") + " · " + (pairs.size + 1) + "/" + M.max]);
+        L.push(["ID : " + salon.id + (salon.hote && salon.code ? " · Code : " + salon.code : "") + " · " + (pairs.size + 1) + "/" + M.max]);
         for (const q of pairs.values()) L.push([q.n + " : reçu il y a " + ((performance.now() - q.tj.recu) / 1000).toFixed(1) + " s"]);
-        if (salon.hote) L.push(["🔑 Changer le code (exclut tout le monde)", heberger]);
-        L.push(["Quitter la partie", async () => { if (salon.hote) await canal.send({ type: "broadcast", event: "fin", payload: {} }); await quitter(); menu(); }]);
+        if (salon.hote && !salon.srv) L.push(["🔑 Changer le code (exclut tout le monde)", heberger]);
+        L.push(["Quitter la partie", async () => { if (salon.hote && !salon.srv) await canal.send({ type: "broadcast", event: "fin", payload: {} }); await quitter(); menu(); }]);
       }
       L.push(["Se déconnecter", async () => { await quitter(); await sb.auth.signOut(); user = null; estAdmin = false; menu(); }]);
     }
@@ -5137,6 +5141,78 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     return cxP();
   };
   const liP = lieux; lieux = () => [...liP(), ...maisons.flatMap((m, i) => { const o = !m.achetee && maisonDe(i); return o ? [[m.zone, o.q.n[0].toUpperCase(), "#00ffcc"]] : []; })];
+  const prevenir = () => canal?.send({ type: "broadcast", event: "maj", payload: {} });
+  async function rafraichir() {
+    if (!salon) return;
+    if (salon.srv) {
+      const { data, error } = await sb.rpc("mc_srv_ping", { p_id: salon.id }); if (error) return;
+      if (!data) { couper(); return message("Tu as été expulsé du serveur"); }
+      const h = data.hote === user.id; if (h && !salon.hote) { lacher(); message("Tu es maintenant l'hôte"); }
+      Object.assign(salon, { hote: h, proprio: data.proprio, droits: data.droits, membres: data.membres });
+    } else { const { data } = await sb.rpc("mc_ping"); if (data === false) { couper(); return message("Tu n'es plus dans la partie"); } }
+    const { data: dons } = await sb.rpc("mc_dons_prendre"); (dons || []).forEach(recu);
+  }
+  function recu({ type, val }) {
+    if (type === "argent") argent = Math.max(0, argent + (Math.trunc(+val) || 0));
+    else if (type === "arme" && CONFIG.armes[+val]) { possede[+val] = true; mun[+val] += CONFIG.armes[+val].lot || 0; }
+    else if (type === "objet" && window.ITEMS.includes(val)) window.OBJ[val] = (window.OBJ[val] || 0) + 1;
+    else if (type === "veh" && TYPES_OK.includes(val)) { const v = engin(val, 0x1d6fe0, 0); v.ia = v.police = false; v.mien = true; v.pos.set(joueur.pos.x + Math.sin(camYaw) * 8, 0, joueur.pos.z + Math.cos(camYaw) * 8); voitures.push(v); }
+    else return;
+    hud(); message("🎁 Reçu : " + type + " " + val);
+  }
+  async function joueurs() {
+    await rafraichir(); if (!salon) return;
+    const moi = salon.proprio === user.id, D = salon.droits || {};
+    const liste = salon.srv ? salon.membres || [] : [...pairs].map(([uid, q]) => ({ uid, pseudo: q.n }));
+    ouvrir("👑 Joueurs", liste.map(m => [(m.uid === salon.proprio ? "👑 " : "") + m.pseudo, () => fiche(m, moi, D)]), false, menu);
+  }
+  function fiche(m, moi, D) {
+    const act = a => async () => { await rpc("mc_srv_action", { p_id: salon.id, p_uid: m.uid, p_act: a }); await prevenir(); joueurs(); };
+    const don = (type, val) => async () => { if (val === null) val = prompt("Montant"); if (!val) return; if ((await rpc("mc_donner", { p_uid: m.uid, p_type: type, p_val: String(val) })) === null) return; if (m.uid === user.id) rafraichir(); else prevenir(); };
+    const L = [];
+    if (estAdmin || D.admin) L.push(["💰 Argent", don("argent", null)], ["Armes"], { ligne: CONFIG.armes.slice(1).map((a, i) => [a.nom, don("arme", i + 1)]) },
+      ["Objets"], { ligne: window.ITEMS.map(k => [k, don("objet", k)]) }, ["Véhicule près de lui"], { ligne: ["voiture", "moto", "bus", "pompier", "depanneuse", "ambulance", "bateau", "helico", "avion"].map(k => [k, don("veh", k)]) });
+    if (salon.srv && m.uid !== salon.proprio) {
+      if (moi || D.kick) L.push(["⛔ Expulser", act("kick")]);
+      if (moi || D.droits) L.push(["Droit d'expulser : " + (m.kick ? "✔" : "✖"), act("kick_d")], ["Droit de donner des droits : " + (m.droit ? "✔" : "✖"), act("droits_d")], ["Admin : " + (m.admin ? "✔" : "✖"), act("admin_d")]);
+    }
+    if (salon.srv && (moi || salon.hote)) L.push(["🎮 Nommer hôte", act("hote")]);
+    if (salon.srv && moi && m.uid !== user.id) L.push(["👑 Transférer la propriété", () => confirm("Transférer définitivement à " + m.pseudo + " ?") && act("proprio")()]);
+    ouvrir(m.pseudo, L, false, joueurs);
+  }
+  async function entrerServeur(id, code) {
+    const r = await rpc("mc_srv_entrer", { p_id: id, p_code: code }); if (!r) return;
+    if (!r.ok) return alert(r.err); await brancher({ ...r, srv: true, hote: r.hote === user.id }); if (!salon.hote) isoler(); await rafraichir(); fermer();
+  }
+  async function serveurs() {
+    const l = await rpc("mc_srv_liste"); if (!l) return;
+    const L = [["➕ Créer un serveur", async () => { const nom = prompt("Nom du serveur"); if (!nom) return; const code = Math.random().toString(36).slice(2, 10).toUpperCase(); const id = await rpc("mc_srv_creer", { p_nom: nom, p_code: code }); if (!id) return; prompt("Note et partage l'ID et le code", id + " " + code); entrerServeur(id, code); }],
+      ["🔗 Nouveau serveur", () => { const id = prompt("ID du serveur"), code = id && prompt("Code"); if (code) entrerServeur(id.trim().toUpperCase(), code.trim()); }]];
+    for (const v of l) {
+      L.push(["▶ " + v.nom + " (" + v.id + ")", () => { const code = v.besoin ? prompt("Le code a changé") : null; if (!v.besoin || code) entrerServeur(v.id, code); }]);
+      if (v.proprio) L.push(["🔑 Changer le code de " + v.nom, async () => { const code = prompt("Nouveau code (6 caractères min.)"); if (code && (await rpc("mc_srv_code", { p_id: v.id, p_code: code })) !== null) { await prevenir(); await quitter(); serveurs(); } }]);
+    }
+    ouvrir("🖥 SERVER", L, false, menu);
+  }
+  // veille après 5 min sans action, exclusion après 10 min
+  let actif = Date.now(), veille = null;
+  ["pointerdown", "pointermove", "keydown"].forEach(n => addEventListener(n, async () => {
+    actif = Date.now(); if (!veille) return; const r = veille; veille = null;
+    if (r.srv) await entrerServeur(r.id, null); else { await brancher(r); if (!r.hote) isoler(); } message("Réveil");
+  }));
+  setInterval(async () => {
+    const t = Date.now() - actif;
+    if (t > 600000 && (veille || salon)) { const r = veille || salon; veille = null; couper(); await (r.srv ? sb.rpc("mc_srv_quitter", { p_id: r.id }) : sb.rpc("mc_quitter")); message("Exclu : 10 min d'inactivité"); }
+    else if (t > 300000 && salon) { const r = salon; couper(); veille = r; if (r.srv) await sb.rpc("mc_srv_quitter", { p_id: r.id }); message("💤 Mode veille"); }
+  }, 10000);
+  // icônes de la carte
+  let masque = new Set(); try { masque = new Set(JSON.parse(localStorage.getItem("minicity_icones") || "[]")); } catch (_) {}
+  const tous = lieux; lieux = () => tous().filter(e => !masque.has(e[1]));
+  function icones() {
+    ouvrir("👁 Icônes de la carte", [...new Set([...tous().map(e => e[1]), ...masque])].map(i => [(masque.has(i) ? "✖ " : "✔ ") + i, () => {
+      masque.has(i) ? masque.delete(i) : masque.add(i); try { localStorage.setItem("minicity_icones", JSON.stringify([...masque])); } catch (_) {} icones(); }]), false, () => carte());
+  }
+  const carte0 = carte; carte = function () { carte0(); const c = document.createElement("button"); c.textContent = "👁 Icônes"; c.onclick = icones; el("pan").append(c); };
   const b = document.createElement("button"); b.className = "mini"; b.textContent = "👥 MULTI"; b.style.cssText = "left:12px;top:150px"; b.onclick = menu; document.body.append(b);
 }
 
