@@ -119,7 +119,17 @@ const CONFIG = {
   maisons: [   // soin : part de la vie rendue au lit (1.5 = bonus de vie) ; taille : demi-largeur intérieure
     { nom: "Appartement", prix: 2500, bloc: [2, 5], type: 1, soin: 1,   taille: 8 },
     { nom: "Villa",       prix: 8000, bloc: [6, 5], type: 2, soin: 1.5, taille: 11 },
-    { nom: "Studio",      prix: 800,  bloc: [1, 5], type: 0, soin: 0.6, taille: 5 }
+    { nom: "Studio",      prix: 800,  bloc: [1, 5], type: 0, soin: 0.6, taille: 5 },
+    { nom: "Villa 2", prix: 8000, bloc: [1, 7], type: 2, soin: 1.5, taille: 11 },
+    { nom: "Villa 3", prix: 8000, bloc: [3, 9], type: 2, soin: 1.5, taille: 11 },
+    { nom: "Villa 4", prix: 8000, bloc: [5, 7], type: 2, soin: 1.5, taille: 11 },
+    { nom: "Studio 2", prix: 800, bloc: [7, 7], type: 0, soin: 0.6, taille: 5 },
+    { nom: "Studio 3", prix: 800, bloc: [9, 5], type: 0, soin: 0.6, taille: 5 },
+    { nom: "Studio 4", prix: 800, bloc: [10, 7], type: 0, soin: 0.6, taille: 5 },
+    { nom: "Maison 1", prix: 4000, bloc: [7, 9], type: 0, soin: 1, taille: 9 },
+    { nom: "Maison 2", prix: 4000, bloc: [9, 11], type: 0, soin: 1, taille: 9 },
+    { nom: "Maison 3", prix: 4000, bloc: [11, 6], type: 0, soin: 1, taille: 9 },
+    { nom: "Maison 4", prix: 4000, bloc: [5, 11], type: 0, soin: 1, taille: 9 }
   ],
   garage: {
     prixReparation: 2,        // $ par PV réparé
@@ -461,7 +471,7 @@ function enseigne(texte, x, z, y = 11) {
 }
 // Collision cercle / immeubles : repousse la position, renvoie vrai si contact
 function collision(pos, r, ped) {
-  if (dedans) { const t = dedans.taille - 0.8; pos.x = Math.max(PIECE-t, Math.min(PIECE+t, pos.x)); pos.z = Math.max(-t, Math.min(t, pos.z)); return false; }
+  if (dedans && Math.abs(pos.x - PIECE) < 60) { const t = dedans.taille - 0.8; pos.x = Math.max(PIECE-t, Math.min(PIECE+t, pos.x)); pos.z = Math.max(-t, Math.min(t, pos.z)); return false; }
   let touche = false;
   for (const b of immeubles) {
     if (toitOK(b) && pos.y >= nivToit(b) - 0.8 || ped && b.petit) continue;
@@ -1185,7 +1195,8 @@ function entrer(m) {
   chaleur = 0; dedans = m; etape = 0; amenager(m.type, m.taille); joueur.pos.set(PIECE, 0, 0);
 }
 function quitterMaison() { const z = dedans.zone; dedans = null; joueur.pos.set(z.x, 0, z.z); }
-const acheterMaison = m => ouvrir(m.nom + " : " + m.prix + " $", [["Acheter", () => {
+const categorie = m => m.nom.split(" ")[0];
+const acheterMaison = m => maisons.some(o => o.achetee && categorie(o) === categorie(m)) ? message("Tu as déjà : " + categorie(m)) : ouvrir(m.nom + " : " + m.prix + " $", [["Acheter", () => {
   argent -= m.prix; m.achetee = true; hud(); fermer(); sauver();
 }, argent < m.prix]]);
 function contexte() {                                  // action disponible à cet endroit
@@ -4993,7 +5004,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     const r = x => Math.round(x * 10) / 10, S = window.skin.S, p = joueur.pos;
     d.sk = [S.peau, S.coupe, S.cheveux, S.haut, S.bas]; d.ar = !CONFIG.armes[arme].melee; d.tr = tirs.splice(0, 10); tirs.length = 0;
     d.g = [...voitures.filter(v => !v.ia && !v.pnj && !v.police && !v.epave && v !== joueur.voiture && (v.slot !== undefined || v === maVoiture || v.achat || v.mien) && dist(v.pos, p) < 160).slice(0, 8)
-        .map(v => [v.moto ? "moto" : v.yacht ? "yacht" : v.bateau ? "bateau" : v.vol || window.spDe(v) || "voiture", v.corps.material.color.getHex(), v.type || 0, r(v.pos.x), r(v.pos.y), r(v.pos.z), r(v.angle)]),
+        .map(v => [v.moto ? "moto" : v.yacht ? "yacht" : v.bateau ? "bateau" : v.vol || window.spDe(v) || "voiture", v.teinte.getHex(), v.type || 0, r(v.pos.x), r(v.pos.y), r(v.pos.z), r(v.angle)]),
       ...remorques.filter(o => dist(o.pos, p) < 160).slice(0, 4).map(o => ["rem_" + (o.t || (o.meuble ? "meuble" : "bateau")), 0, 0, r(o.pos.x), r(o.pos.y), r(o.pos.z), r(o.angle)])];
     d.x = mortsDecor.filter(it => it.mien).map(it => decors.indexOf(it)).slice(0, 30);
   }
@@ -5018,7 +5029,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     if (Object.keys(canal.presenceState()).length < 2) return;        // seul : aucun message
     const v = joueur.voiture, p = joueur.pos, r = x => Math.round(x * 10) / 10;
     const k = !v ? null : v.moto ? "moto" : v.yacht ? "yacht" : v.bateau ? "bateau" : v.vol || window.spDe(v) || "voiture";
-    const d = { id: user.id, n: pseudo(), cache: !!dedans || cache, k, c: v?.corps.material.color.getHex(), ty: v?.type || 0,
+    const d = { id: user.id, n: pseudo(), cache: !!dedans || cache, k, c: v?.teinte.getHex(), ty: v?.type || 0,
       p: [r(p.x), r(p.y), r(p.z), r(v ? v.angle : mesh.rotation.y)],
       pol: chaleur >= 1 ? voitures.filter(o => o.police && !o.vol && !o.epave && dist(o.pos, p) < 120).sort((a, b) => dist(a.pos, p) - dist(b.pos, p)).slice(0, 5).map(o => [r(o.pos.x), r(o.pos.z), r(o.angle), ...(o.agent ? [r(o.agent.pos.x), r(o.agent.pos.z)] : [])]) : [] };
     d.tj = trace.splice(0).slice(-40);
@@ -5026,7 +5037,9 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     const tout = performance.now() - clefT > 3000; if (tout) clefT = performance.now();
     if (salon.hote) d.m = paquet(tout);
     let neuf = tout || d.tr.length > 0 || d.tj.length > 0 || !!(d.m && (d.m.v.length || d.m.p.length));
-    for (const c of ["n", "cache", "k", "c", "ty", "p", "pol", "sk", "ar", "g", "x", "pris"]) {
+    d.pa = pass; d.mz = maisons.map((m, i) => m.achetee ? [i, m.meubles.map(e => [e.k, e.x, e.z, e.a])] : null).filter(Boolean);
+    if (pass) d.cache = true;
+    for (const c of ["pa", "mz", "n", "cache", "k", "c", "ty", "p", "pol", "sk", "ar", "g", "x", "pris"]) {
       const j = JSON.stringify(d[c]); if (!tout && memo[c] === j) { if (c !== "p") delete d[c]; } else { memo[c] = j; neuf = true; }
     }
     if (!neuf) return;
@@ -5085,6 +5098,45 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     ouvrir("👥 Multijoueur", L, false, menuPrincipal);
   }
   client()?.auth.getSession().then(r => { user = r.data.session?.user || null; profil(); });
+  let pass = null;                                      // id du conducteur dont je suis passager
+  const places = q => ["moto", "depanneuse", "bateau"].includes(q.etat?.k) ? 1 : 3;
+  const passagers = id => [...pairs].filter(([, q]) => q.etat?.pa === id).map(([k]) => k);
+  function descendre() {
+    const q = pairs.get(pass); pass = null; mesh.visible = true;
+    if (q?.v) joueur.pos.set(q.v.mesh.position.x + 3, q.v.mesh.position.y, q.v.mesh.position.z);
+    collision(joueur.pos, 0.6);
+  }
+  const csP = cameraSuivi; cameraSuivi = function (dt) {
+    if (pass) {
+      const q = pairs.get(pass);
+      if (!q?.v || joueur.voiture || dedans || [...passagers(pass), user.id].sort().indexOf(user.id) >= places(q)) descendre();
+      else { joueur.pos.copy(q.v.mesh.position); joueur.vy = 0; mesh.visible = false; camYaw += ecartAngle(q.v.mesh.rotation.y, camYaw) * Math.min(1, 3 * dt); }
+    }
+    csP(dt);
+  };
+  const bvP2 = basculerVoiture; basculerVoiture = function () { if (pass) return descendre(); bvP2(); };
+  const maisonDe = i => [...pairs.values()].map(q => ({ q, e: (Array.isArray(q.etat?.mz) ? q.etat.mz : []).find(e => Array.isArray(e) && e[0] === i) })).find(o => o.e);
+  function visiter(m, meubles) {
+    if (chaleur && calme < 2) return message("Impossible : la police te voit !");
+    const t = m.taille, mur = (l, h, p, c, x, y, z) => boite(interieur, l, h, p, c, PIECE + x, y, z);
+    dedans = { nom: m.nom, taille: t, type: m.type, soin: 0, zone: m.zone, visite: true };
+    interieur.clear(); objMeubles.clear(); porte.z = -t + 1.5;
+    mur(t * 2, 0.5, t * 2, 0xa9744f, 0, -0.25, 0); mur(t * 2, 3, 0.5, 0xcfe0e8, 0, 1.5, t); for (const x of [-t, t]) mur(0.5, 3, t * 2, 0xcfe0e8, x, 1.5, 0); mur(3, 0.05, 1.4, 0x2bb34a, 0, 0.03, porte.z);
+    (Array.isArray(meubles) ? meubles : []).slice(0, 60).forEach(f => { if (Array.isArray(f) && f.slice(1).every(Number.isFinite)) ajouterMeuble({ k: f[0], x: f[1], z: f[2], a: f[3] }); });
+    joueur.pos.set(PIECE, 0, 0);
+  }
+  const cxP = contexte; contexte = function () {
+    if (pass) return ["DESCENDRE", descendre];
+    if (dedans?.visite) return ["SORTIR", quitterMaison];
+    const p = joueur.pos;
+    if (canal && !dedans && !joueur.voiture) {
+      for (const [id, q] of pairs) if (q.v?.mesh.visible && dist(q.v.mesh.position, p) < 6 && passagers(id).length < places(q)) return ["MONTER : " + q.n, () => { quitterCachette(); pass = id; }];
+      const i = maisons.findIndex(m => !m.achetee && dist(p, m.zone) < 5), o = i >= 0 && maisonDe(i);
+      if (o) return ["VISITER : " + o.q.n, () => visiter(maisons[i], o.e[1])];
+    }
+    return cxP();
+  };
+  const liP = lieux; lieux = () => [...liP(), ...maisons.flatMap((m, i) => { const o = !m.achetee && maisonDe(i); return o ? [[m.zone, o.q.n[0].toUpperCase(), "#00ffcc"]] : []; })];
   const b = document.createElement("button"); b.className = "mini"; b.textContent = "👥 MULTI"; b.style.cssText = "left:12px;top:150px"; b.onclick = menu; document.body.append(b);
 }
 
