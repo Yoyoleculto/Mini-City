@@ -4813,6 +4813,24 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   const perso = v => v.slot !== undefined || v.achat || v.mien || v.hg || v.panne || v === maVoiture || v === joueur.voiture || v === mission?.auto;
   const ab0 = abimer; abimer = function (v, n) { if (v.pos.x > 5e4 || (estInvite() && v.nid !== undefined && !aMoi(v))) return; ab0(v, n); };   // véhicule caché ou géré par l'hôte : aucun dégât local
   const trace = [];
+  let R = null;                                         // mes véhicules mis de côté pendant que je suis invité
+  function isoler() {
+    if (mission) finMission(false); if (dedans) quitterMaison(); quitterCachette(); if (joueur.voiture) sortir();
+    const d = donnees(), vs = vehSauvables(), garde = (d.vehs || []).map((e, k) => ({ e, v: vs[k] })).filter(o => o.v && perso(o.v) && o.v.slot === undefined && !o.v.hg);
+    const idx = i => garde.findIndex(o => o.v === vs[i]);
+    R = { v: garde.map(o => o.e), r: (d.remorques || []).map(e => ({ ...e, att: idx(e.att), ch: idx(e.ch) })), t: d.remT || [] };
+    snapParking().forEach((p, i) => { if (p?.sortie && !p.detruite) parking[i] = { ...p, sortie: false }; });
+    for (const v of [...voitures]) if (perso(v)) { if (v.hg) Object.assign(v.hg, { c: v.teinte.getHex(), mods: { ...v.mods }, pv: v.pv, sortie: false, v: null }); retirer(v); }
+    for (const r of remorques.splice(0)) scene.remove(r.mesh);
+    chaleur = 0; recherche = 0; hud();
+  }
+  const dnR = donnees; donnees = () => {                // la sauvegarde conserve les véhicules mis de côté
+    const d = dnR(); if (!R) return d;
+    const n = d.vehs.length, m = d.remorques.length, dec = i => i >= 0 ? i + n : -1;
+    d.vehs = d.vehs.concat(R.v); d.remorques = d.remorques.concat(R.r.map(e => ({ ...e, att: dec(e.att), ch: dec(e.ch) })));
+    d.remT = (d.remT || []).concat(R.t.map(e => ({ ...e, i: e.i + m })));
+    return d;
+  };
   setInterval(() => {                                   // mon trajet : 10 points par seconde
     if (!canal) return void (trace.length = 0);
     const v = joueur.voiture, p = joueur.pos, e = [r1(p.x), r1(p.y), r1(p.z), r1(v ? v.angle : mesh.rotation.y)];
@@ -4823,7 +4841,11 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     const retard = n.file.length - Math.ceil(10 / cadence()) - 2;
     n.f += dt * 10 * Math.max(1, Math.min(3, 1 + retard * 0.15));
     while (n.f >= 1 && n.file.length) { n.de = n.file.shift(); n.f -= 1; }
-    const a = n.de, b = n.file[0]; if (!b) { n.f = 0; n.p = a; return; }
+    const a = n.de, b = n.file[0]; if (!b) {
+      n.f = 0;
+      if (performance.now() - n.recuTrajet > 700) { const k = Math.min(1, 4 * dt); n.de = a.map((x, i) => i < 3 ? x + (q.d.p[i] - x) * k : q.d.p[3]); }
+      n.p = n.de; return;
+    }
     if (Math.hypot(b[0] - a[0], b[2] - a[2]) > 30) { n.p = n.de = b; return; }
     n.p = [a[0] + (b[0] - a[0]) * n.f, a[1] + (b[1] - a[1]) * n.f, a[2] + (b[2] - a[2]) * n.f, a[3] + ecartAngle(b[3], a[3]) * n.f];
   }
@@ -4896,7 +4918,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   }
   function oter(id) { const q = pairs.get(id); if (!q) return; [q.h, q.v, q.nom, ...q.pol, ...(q.g || []), ...(q.ag || [])].forEach(o => o && scene.remove(o.mesh || o)); pairs.delete(id); }
   function couper() { if (canal) sb.removeChannel(canal); canal = null; salon = null; dernier = ""; [...pairs.keys()].forEach(oter);
-    lacher(); }
+    lacher(); if (R) { const d = donnees(); R = null; appliquer(d); hud(); } }
   async function quitter() { if (!salon) return; couper(); await sb.rpc("mc_quitter"); }
   async function brancher(r) {                          // canal privé : Supabase refuse les non-membres
     couper(); salon = r; debut = Date.now();
@@ -4914,7 +4936,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   }
   async function rejoindre(id, code) {
     const r = await rpc("mc_rejoindre", { p_id: id, p_code: code }); if (!r) return;
-    if (!r.ok) return alert(r.err); await brancher(r); fermer();
+    if (!r.ok) return alert(r.err); await brancher(r); isoler(); fermer();
   }
   function engin(k, c, type) {
     const mo = motosOK; motosOK = false;
@@ -4934,7 +4956,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     else for (const n of Array.isArray(d.pris) ? d.pris.slice(0, 40) : []) { const v = reg.get(n); if (v) { v.pris = performance.now(); if (v !== joueur.voiture && !v.mien) v.pos.x = 1e5; } }
     q.etat = d;
     const pts = (Array.isArray(d.tj) ? d.tj : []).slice(-40).filter(e => nums(e, 4));
-    q.tj ||= { de: d.p, p: d.p, file: [], f: 0 }; q.tj.file.push(...pts); if (q.tj.file.length > 60) q.tj.file.splice(0, q.tj.file.length - 20);
+    q.tj ||= { de: d.p, p: d.p, file: [], f: 0 }; q.tj.recu = performance.now(); if (pts.length || !q.tj.recuTrajet) q.tj.recuTrajet = q.tj.recu; q.tj.file.push(...pts); if (q.tj.file.length > 60) q.tj.file.splice(0, q.tj.file.length - 20);
     const sig = k ? k + c + ty : "";
     if (sig !== q.sig) { if (q.v) scene.remove(q.v.mesh); q.v = k ? engin(k, c, ty) : null; q.sig = sig; if (q.v) q.v.pos.set(d.p[0], d.p[1], d.p[2]); }
     while (q.pol.length < pol.length) q.pol.push(engin("police", 0x1b1f2a));
@@ -5054,6 +5076,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
       if (!salon) L.push(["🏠 Héberger ma partie", heberger], ["🔗 Rejoindre avec un code", () => { const id = prompt("ID de la partie"), code = id && prompt("Code"); if (code) rejoindre(id.trim().toUpperCase(), code); }]);
       else {
         L.push(["ID : " + salon.id + (salon.hote ? " · Code : " + salon.code : "") + " · " + (pairs.size + 1) + "/" + M.max]);
+        for (const q of pairs.values()) L.push([q.n + " : reçu il y a " + ((performance.now() - q.tj.recu) / 1000).toFixed(1) + " s"]);
         if (salon.hote) L.push(["🔑 Changer le code (exclut tout le monde)", heberger]);
         L.push(["Quitter la partie", async () => { if (salon.hote) await canal.send({ type: "broadcast", event: "fin", payload: {} }); await quitter(); menu(); }]);
       }
