@@ -4919,13 +4919,25 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   const pseudo = () => user?.user_metadata?.pseudo || "Joueur";
   const client = () => sb || (M.url && window.supabase ? (sb = window.supabase.createClient(M.url, M.cle)) : null);
   const rpc = async (f, a) => { const { data, error } = await sb.rpc(f, a); if (error) { alert(error.message); return null; } return data; };
+  function saisir(titre, champs) {                      // formulaire dans le jeu (remplace les fenêtres du navigateur)
+    return new Promise(res => {
+      ouvrir(titre, []);
+      const z = document.createElement("div"); z.style.cssText = "display:flex;flex-direction:column;gap:8px;width:min(360px,90vw)";
+      const inputs = champs.map(([nom, type = "text", val = ""]) => { const i = document.createElement("input"); i.placeholder = nom; i.type = type; i.value = val; i.style.cssText = "padding:12px;border-radius:10px;border:0;font-size:16px;user-select:text;-webkit-user-select:text"; z.append(i); return i; });
+      const ok = document.createElement("button"); ok.textContent = "✔ Valider"; ok.style.background = "#2bb34a";
+      ok.onclick = () => { if (inputs.some(i => !i.value.trim())) return; const v = inputs.map(i => i.type === "password" ? i.value : i.value.trim()); fermer(); res(v); };
+      z.onkeydown = e => { if (e.key === "Enter") ok.onclick(); };
+      z.append(ok); el("pan").insertBefore(z, el("pan").children[1]); inputs[0]?.focus();
+    });
+  }
   async function compte(creer) {
-    const email = prompt("Email"), password = email && prompt("Mot de passe (8 caractères min.)"); if (!password) return;
-    let nom = null;
-    if (creer) { nom = prompt("Pseudo (3 à 16 : lettres, chiffres, _ -)"); if (!/^[A-Za-z0-9_-]{3,16}$/.test(nom || "") || password.length < 8) return alert("Pseudo ou mot de passe invalide"); }
+    const champs = [["Email", "email"], ["Mot de passe (8 caractères min.)", "password"]];
+    if (creer) champs.push(["Pseudo (3 à 16 : lettres, chiffres, _ -)"]);
+    const [email, password, nom] = await saisir(creer ? "Créer un compte" : "Se connecter", champs);
+    if (creer && (!/^[A-Za-z0-9_-]{3,16}$/.test(nom) || password.length < 8)) return alert("Pseudo ou mot de passe invalide");
     let r = creer ? await sb.auth.signUp({ email, password, options: { data: { pseudo: nom } } }) : await sb.auth.signInWithPassword({ email, password });
     if (!r.error && !r.data.session) r = await sb.auth.signInWithPassword({ email, password });
-    if (r.error) return alert(creer ? "Inscription refusée (pseudo ou email déjà pris ?) : " + r.error.message : r.error.message);
+    if (r.error) return alert(r.error.message);
     user = r.data.session.user; await profil(); menu();
   }
   function oter(id) { const q = pairs.get(id); if (!q) return; [q.h, q.v, q.nom, ...q.pol, ...(q.g || []), ...(q.ag || [])].forEach(o => o && scene.remove(o.mesh || o)); pairs.delete(id); }
@@ -4939,11 +4951,11 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     c.on("presence", { event: "sync" }, () => { const l = Object.keys(c.presenceState()); [...pairs.keys()].forEach(k => { if (!l.includes(k)) oter(k); }); clefT = 0; if (salon?.srv) rafraichir(); })
       .on("broadcast", { event: "s" }, ({ payload }) => recevoir(payload))
       .on("broadcast", { event: "maj" }, () => rafraichir())
-      .on("broadcast", { event: "fin" }, () => { couper(); message("L'hôte a changé le code ou fermé la partie"); })
+      .on("broadcast", { event: "fin" }, () => retour("L'hôte a changé le code ou fermé la partie"))
       .subscribe(s => { if (s === "SUBSCRIBED") { c.track({ t: debut }); message("En ligne : partie " + r.id); } else if (s === "CHANNEL_ERROR") message("Connexion refusée"); });
   }
   async function heberger() {
-    const code = prompt("Code d'accès (6 caractères min.)", Math.random().toString(36).slice(2, 10).toUpperCase()); if (!code) return;
+    const [code] = await saisir("Code d'accès (6 caractères min.)", [["Code", "text", Math.random().toString(36).slice(2, 10).toUpperCase()]]);
     if (canal) await canal.send({ type: "broadcast", event: "fin", payload: {} });
     const r = await rpc("mc_heberger", { p_code: code }); if (r) { await brancher({ ...r, code, hote: true }); menu(); }
   }
@@ -5086,20 +5098,18 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   function menu() {
     const L = [];
     if (!client()) L.push(["Renseigne CONFIG.multi (url et cle) dans le fichier"]);
-    else if (!user) L.push(["Se connecter", () => compte(false)], ["Créer un compte", () => compte(true)]);
+    else if (!user) L.push(["🔓 Se connecter", () => compte(false)], ["✨ Créer un compte", () => compte(true)]);
+    else if (!salon) L.push(["Connecté : " + pseudo()], ["🖥 Mes serveurs", serveurs], ["🏠 Héberger une partie entre amis", heberger],
+      ["🔑 Rejoindre la partie d'un ami", async () => { const [id, code] = await saisir("Rejoindre", [["ID de la partie"], ["Code"]]); rejoindre(id.toUpperCase(), code); }],
+      ["🤝 Amis", amis], ["Se déconnecter", async () => { await sb.auth.signOut(); user = null; estAdmin = false; menu(); }]);
     else {
-      L.push(["Connecté : " + pseudo()], ["🤝 Amis", amis], ["🖥 SERVER", serveurs]);
-      if (salon?.srv || (salon && estAdmin)) L.push(["👑 Joueurs", joueurs]);
-      if (!salon) L.push(["🏠 Héberger ma partie", heberger], ["🔗 Rejoindre avec un code", () => { const id = prompt("ID de la partie"), code = id && prompt("Code"); if (code) rejoindre(id.trim().toUpperCase(), code); }]);
-      else {
-        L.push(["ID : " + salon.id + (salon.hote && salon.code ? " · Code : " + salon.code : "") + " · " + (pairs.size + 1) + "/" + M.max]);
-        for (const q of pairs.values()) L.push([q.n + " : reçu il y a " + ((performance.now() - q.tj.recu) / 1000).toFixed(1) + " s"]);
-        if (salon.hote && !salon.srv) L.push(["🔑 Changer le code (exclut tout le monde)", heberger]);
-        L.push(["Quitter la partie", async () => { if (salon.hote && !salon.srv) await canal.send({ type: "broadcast", event: "fin", payload: {} }); await quitter(); menu(); }]);
-      }
-      L.push(["Se déconnecter", async () => { await quitter(); await sb.auth.signOut(); user = null; estAdmin = false; menu(); }]);
+      L.push(["🟢 " + (salon.srv ? "Serveur " : "Partie ") + salon.id + " · " + (pairs.size + 1) + "/" + M.max + (salon.hote ? " · tu es l'hôte" : "")], ["▶ Reprendre le jeu", fermer],
+        ["📋 Copier l'invitation", () => { const t = "ID : " + salon.id + (salon.code ? " · Code : " + salon.code : ""); navigator.clipboard?.writeText(t).then(() => message("Invitation copiée"), () => alert(t)); }],
+        ["👑 Joueurs", joueurs], ["🤝 Amis", amis]);
+      if (salon.hote && !salon.srv) L.push(["✏ Changer le code (exclut tout le monde)", heberger]);
+      L.push(["🚪 Quitter et revenir à l'écran titre", async () => { if (salon.hote && !salon.srv) await canal.send({ type: "broadcast", event: "fin", payload: {} }); retour(); }]);
     }
-    ouvrir("👥 Multijoueur", L, false, menuPrincipal);
+    ouvrir("🌐 Jouer en ligne", L, false, lancement ? menuPrincipal : undefined);
   }
   client()?.auth.getSession().then(r => { user = r.data.session?.user || null; profil(); });
   let pass = null;                                      // id du conducteur dont je suis passager
@@ -5146,10 +5156,10 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     if (!salon) return;
     if (salon.srv) {
       const { data, error } = await sb.rpc("mc_srv_ping", { p_id: salon.id }); if (error) return;
-      if (!data) { couper(); return message("Tu as été expulsé du serveur"); }
+      if (!data) return retour("Tu as été expulsé du serveur");
       const h = data.hote === user.id; if (h && !salon.hote) { lacher(); message("Tu es maintenant l'hôte"); }
       Object.assign(salon, { hote: h, proprio: data.proprio, droits: data.droits, membres: data.membres });
-    } else { const { data } = await sb.rpc("mc_ping"); if (data === false) { couper(); return message("Tu n'es plus dans la partie"); } }
+    } else { const { data } = await sb.rpc("mc_ping"); if (data === false) return retour("Tu n'es plus dans la partie"); }
     const { data: dons } = await sb.rpc("mc_dons_prendre"); (dons || []).forEach(recu);
   }
   function recu({ type, val }) {
@@ -5182,17 +5192,23 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   }
   async function entrerServeur(id, code) {
     const r = await rpc("mc_srv_entrer", { p_id: id, p_code: code }); if (!r) return;
-    if (!r.ok) return alert(r.err); await brancher({ ...r, srv: true, hote: r.hote === user.id }); if (!salon.hote) isoler(); await rafraichir(); fermer();
+    if (!r.ok) return alert(r.err); if (lancement && !srvId && partie) sauver();
+    await brancher({ ...r, srv: true, hote: r.hote === user.id });
+    if (srvId !== id) {                                 // personnage propre à ce serveur, stocké en ligne
+      const { data, error } = await sb.rpc("mc_perso_lire", { p_id: id });
+      if (error) return retour("Lance progression.sql dans Supabase");
+      if (!lancement) { el("start").style.display = "none"; lancement = true; }
+      const cur = donnees(); srvId = id; appliquer({ ...(data || JSON.parse(neuf)), police: cur.police, air: cur.air }); hud();
+    }
+    await rafraichir(); fermer();
   }
   async function serveurs() {
     const l = await rpc("mc_srv_liste"); if (!l) return;
-    const L = [["➕ Créer un serveur", async () => { const nom = prompt("Nom du serveur"); if (!nom) return; const code = Math.random().toString(36).slice(2, 10).toUpperCase(); const id = await rpc("mc_srv_creer", { p_nom: nom, p_code: code }); if (!id) return; prompt("Note et partage l'ID et le code", id + " " + code); entrerServeur(id, code); }],
-      ["🔗 Nouveau serveur", () => { const id = prompt("ID du serveur"), code = id && prompt("Code"); if (code) entrerServeur(id.trim().toUpperCase(), code.trim()); }]];
-    for (const v of l) {
-      L.push(["▶ " + v.nom + " (" + v.id + ")", () => { const code = v.besoin ? prompt("Le code a changé") : null; if (!v.besoin || code) entrerServeur(v.id, code); }]);
-      if (v.proprio) L.push(["🔑 Changer le code de " + v.nom, async () => { const code = prompt("Nouveau code (6 caractères min.)"); if (code && (await rpc("mc_srv_code", { p_id: v.id, p_code: code })) !== null) { await prevenir(); await quitter(); serveurs(); } }]);
-    }
-    ouvrir("🖥 SERVER", L, false, menu);
+    const L = l.map(v => ["▶ " + v.nom + (v.besoin ? " 🔒" : ""), async () => entrerServeur(v.id, v.besoin ? (await saisir("Le code a changé", [["Nouveau code"]]))[0] : null)]);
+    L.push(["➕ Créer un serveur", async () => { const [nom] = await saisir("Créer un serveur", [["Nom du serveur"]]); const code = Math.random().toString(36).slice(2, 10).toUpperCase(); const id = await rpc("mc_srv_creer", { p_nom: nom, p_code: code }); if (!id) return; await entrerServeur(id, code); salon && (salon.code = code); menu(); }],
+      ["🔑 Rejoindre un nouveau serveur", async () => { const [id, code] = await saisir("Rejoindre un serveur", [["ID"], ["Code"]]); entrerServeur(id.toUpperCase(), code); }]);
+    for (const v of l) if (v.proprio) L.push(["✏ Changer le code de " + v.nom, async () => { const [code] = await saisir("Nouveau code", [["6 caractères min."]]); if ((await rpc("mc_srv_code", { p_id: v.id, p_code: code })) !== null) { await prevenir(); alert("Code changé"); serveurs(); } }]);
+    ouvrir("🖥 Mes serveurs", L, false, menu);
   }
   // veille après 5 min sans action, exclusion après 10 min
   let actif = Date.now(), veille = null;
@@ -5202,9 +5218,37 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   }));
   setInterval(async () => {
     const t = Date.now() - actif;
-    if (t > 600000 && (veille || salon)) { const r = veille || salon; veille = null; couper(); await (r.srv ? sb.rpc("mc_srv_quitter", { p_id: r.id }) : sb.rpc("mc_quitter")); message("Exclu : 10 min d'inactivité"); }
+    if (t > 600000 && (veille || salon)) { const r = veille || salon; veille = null; couper(); await (r.srv ? sb.rpc("mc_srv_quitter", { p_id: r.id }) : sb.rpc("mc_quitter")); retour("Exclu : 10 min d'inactivité"); }
     else if (t > 300000 && salon) { const r = salon; couper(); veille = r; if (r.srv) await sb.rpc("mc_srv_quitter", { p_id: r.id }); message("💤 Mode veille"); }
   }, 10000);
+  let srvId = null, sortie = false;
+  const neuf = JSON.stringify(donnees());
+  const ecrireCloud = () => sb.rpc("mc_perso_ecrire", { p_id: srvId, p_data: donnees() });
+  const sv0 = sauver; sauver = function () {            // sur un SERVER : jamais de copie locale
+    if (!srvId) return sv0();
+    ecrireCloud().then(r => message(r.error ? "Sauvegarde en ligne impossible" : "Progression sauvegardée"));
+  };
+  const bloque = f => function (...a) { return srvId ? message("Impossible sur un serveur") : f(...a); };
+  telecharger = bloque(telecharger); importer = bloque(importer); chargerCode = bloque(chargerCode);
+  async function retour() {                             // sauvegarde puis recharge : retour propre à l'écran titre
+    const txt = arguments[0]; if (sortie) return; sortie = true;
+    if (srvId) { await ecrireCloud(); if (salon) await sb.rpc("mc_srv_quitter", { p_id: salon.id }); }
+    else if (salon) { sauver(); await sb.rpc("mc_quitter"); }
+    if (txt) alert(txt); location.reload();
+  }
+  // menu regroupé, écran titre et indicateur en ligne
+  const autres = [...document.querySelectorAll("button.mini")].filter(x => x.id !== "bMenu" && x.id !== "bMap" && !x.textContent.includes("MULTI"));
+  const ouM = ouvrir; ouvrir = function (titre, liste, ...r) {
+    if (titre.startsWith("☰")) liste = [["🌐 Jouer en ligne", menu, false, "background:#2bb34a;font-size:18px"], ...liste, { ligne: autres.map(x => [x.textContent, () => x.onclick()]) }, ["🏠 Écran titre", () => { if (salon || srvId) retour(); else { sauver(); location.reload(); } }]];
+    if (srvId && titre === "💻 Ordinateur") liste = [["💾 Sauvegarder ma progression", () => { sauver(); fermer(); }]];
+    return ouM(titre, liste, ...r);
+  };
+  const titreLigne = document.createElement("button"); titreLigne.id = "importer2"; titreLigne.textContent = "🌐 JOUER EN LIGNE";
+  titreLigne.style.cssText = "font-size:22px;font-weight:900;padding:12px 40px;border:0;border-radius:40px;background:#2bb34a;color:#fff";
+  titreLigne.onclick = () => { el("start").style.display = "none"; lancement = true; menu(); };
+  el("jouer").after(titreLigne);
+  const badge = document.createElement("button"); badge.className = "mini"; badge.style.cssText = "left:188px;display:none"; badge.onclick = menu; document.body.append(badge);
+  setInterval(() => { badge.style.display = salon ? "" : "none"; if (salon) badge.textContent = "🟢 " + (pairs.size + 1) + "/" + M.max; autres.forEach(x => x.style.display = "none"); const m = [...document.querySelectorAll("button.mini")].find(x => x.textContent.includes("MULTI")); if (m) m.style.display = "none"; }, 1000);
   // icônes de la carte
   let masque = new Set(); try { masque = new Set(JSON.parse(localStorage.getItem("minicity_icones") || "[]")); } catch (_) {}
   const tous = lieux; lieux = () => tous().filter(e => !masque.has(e[1]));
