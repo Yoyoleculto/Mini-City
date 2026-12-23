@@ -5082,18 +5082,26 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   };
   const l0 = lieux; lieux = () => [...l0(), ...[...pairs.values()].map(q => [q.h.position, q.n[0].toUpperCase(), "#00ffcc"])];
   async function amis() {
-    const l = await rpc("mc_amis"); if (!l) return;
+    if (!user) return menu();
+    const { data: l, error } = await sb.rpc("mc_social"); if (error) return alert("Lance social.sql dans Supabase");
+    const { data: moi } = await sb.rpc("mc_moi");
     const agir = (f, a) => async () => { const r = await rpc(f, a); if (typeof r === "string") alert(r); amis(); };
-    const L = [["➕ Ajouter un ami (pseudo)", () => { const n = prompt("Pseudo exact"); if (n) agir("mc_ami_ajouter", { p_pseudo: n.trim() })(); }]];
+    const occupe = () => salon && (alert("Quitte d'abord ta partie actuelle"), true);
+    const entrer2 = (jeu, id, code) => jeu === "serveur" ? entrerServeur(id, code) : rejoindre(id, code);
+    const L = [["Ton pseudo : " + (moi || pseudo())], ["➕ Ajouter un ami", async () => { const [n] = await saisir("Ajouter un ami", [["Pseudo exact"]]); agir("mc_ami_ajouter", { p_pseudo: n })(); }]];
     for (const a of l) {
+      L.push([(a.id ? "🟢 " : "⚪ ") + a.pseudo + (a.etat === "recu" ? " veut être ton ami" : a.etat === "envoye" ? " (demande envoyée)" : a.invite ? " t'invite !" : a.id ? " joue en ligne" : "")]);
       const b = [];
-      if (a.etat === "recu") b.push(["✔ Accepter " + a.pseudo, agir("mc_ami_accepter", { p_uid: a.uid })]);
-      if (a.partie && !salon) b.push(["🔗 Rejoindre " + a.pseudo, () => rejoindre(a.partie, null)]);
-      b.push(["✖ " + a.pseudo + (a.etat === "envoye" ? " (en attente)" : ""), () => { if (confirm("Retirer " + a.pseudo + " ?")) agir("mc_ami_retirer", { p_uid: a.uid })(); }]);
+      if (a.etat === "recu") b.push(["✔ Accepter", agir("mc_ami_accepter", { p_uid: a.uid })]);
+      if (a.etat === "ami") {
+        if (a.invite) b.push(["✅ Rejoindre", async () => { if (occupe()) return; const r = await rpc("mc_invite_accepter", { p_de: a.uid }); if (r) entrer2(r.jeu, r.id, null); else alert("Invitation expirée"); }]);
+        else if (a.id && a.id !== salon?.id) b.push(["🙋 Demander à rejoindre", async () => { if (occupe()) return; const [code] = await saisir("Code de " + a.pseudo, [["Code"]]); entrer2(a.jeu, a.id, code); }]);
+        if (salon && a.id !== salon.id) b.push(["📨 Inviter", agir("mc_inviter", { p_uid: a.uid })]);
+      }
+      b.push(["✖", () => { if (confirm("Retirer " + a.pseudo + " ?")) agir("mc_ami_retirer", { p_uid: a.uid })(); }]);
       L.push({ ligne: b });
     }
-    const { data: moi } = await sb.rpc("mc_moi"); if (moi) L.unshift(["Ton pseudo : " + moi]);
-    ouvrir("🤝 Amis", L, false, menu);
+    ouvrir("🤝 Amis", L, false, lancement ? menuPrincipal : undefined);
   }
   function menu() {
     const L = [];
@@ -5103,7 +5111,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
       ["🔑 Rejoindre la partie d'un ami", async () => { const [id, code] = await saisir("Rejoindre", [["ID de la partie"], ["Code"]]); rejoindre(id.toUpperCase(), code); }],
       ["🤝 Amis", amis], ["Se déconnecter", async () => { await sb.auth.signOut(); user = null; estAdmin = false; menu(); }]);
     else {
-      L.push(["🟢 " + (salon.srv ? "Serveur " : "Partie ") + salon.id + " · " + (pairs.size + 1) + "/" + M.max + (salon.hote ? " · tu es l'hôte" : "")], ["▶ Reprendre le jeu", fermer],
+      L.push(["🟢 " + (salon.srv ? "Serveur " : "Partie ") + salon.id + " · " + (pairs.size + 1) + "/" + M.max + (salon.hote ? " · tu es l'hôte" : "") + (salon.code ? " · Code : " + salon.code : "")], ["▶ Reprendre le jeu", fermer],
         ["📋 Copier l'invitation", () => { const t = "ID : " + salon.id + (salon.code ? " · Code : " + salon.code : ""); navigator.clipboard?.writeText(t).then(() => message("Invitation copiée"), () => alert(t)); }],
         ["👑 Joueurs", joueurs], ["🤝 Amis", amis]);
       if (salon.hote && !salon.srv) L.push(["✏ Changer le code (exclut tout le monde)", heberger]);
@@ -5158,6 +5166,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
       const { data, error } = await sb.rpc("mc_srv_ping", { p_id: salon.id }); if (error) return;
       if (!data) return retour("Tu as été expulsé du serveur");
       const h = data.hote === user.id; if (h && !salon.hote) { lacher(); message("Tu es maintenant l'hôte"); }
+      const { data: code } = await sb.rpc("mc_srv_voircode", { p_id: salon.id }); if (!salon) return; salon.code = code || undefined;
       Object.assign(salon, { hote: h, proprio: data.proprio, droits: data.droits, membres: data.membres });
     } else { const { data } = await sb.rpc("mc_ping"); if (data === false) return retour("Tu n'es plus dans la partie"); }
     const { data: dons } = await sb.rpc("mc_dons_prendre"); (dons || []).forEach(recu);
@@ -5205,9 +5214,9 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   async function serveurs() {
     const l = await rpc("mc_srv_liste"); if (!l) return;
     const L = l.map(v => ["▶ " + v.nom + (v.besoin ? " 🔒" : ""), async () => entrerServeur(v.id, v.besoin ? (await saisir("Le code a changé", [["Nouveau code"]]))[0] : null)]);
-    L.push(["➕ Créer un serveur", async () => { const [nom] = await saisir("Créer un serveur", [["Nom du serveur"]]); const code = Math.random().toString(36).slice(2, 10).toUpperCase(); const id = await rpc("mc_srv_creer", { p_nom: nom, p_code: code }); if (!id) return; await entrerServeur(id, code); salon && (salon.code = code); menu(); }],
+    L.push(["➕ Créer un serveur", async () => { const [nom] = await saisir("Créer un serveur", [["Nom du serveur"]]); const code = Math.random().toString(36).slice(2, 10).toUpperCase(); const id = await rpc("mc_srv_creer", { p_nom: nom, p_code: code }); if (!id) return; await rpc("mc_srv_noter", { p_id: id, p_code: code }); await entrerServeur(id, code); menu(); }],
       ["🔑 Rejoindre un nouveau serveur", async () => { const [id, code] = await saisir("Rejoindre un serveur", [["ID"], ["Code"]]); entrerServeur(id.toUpperCase(), code); }]);
-    for (const v of l) if (v.proprio) L.push(["✏ Changer le code de " + v.nom, async () => { const [code] = await saisir("Nouveau code", [["6 caractères min."]]); if ((await rpc("mc_srv_code", { p_id: v.id, p_code: code })) !== null) { await prevenir(); alert("Code changé"); serveurs(); } }]);
+    for (const v of l) if (v.proprio) L.push(["✏ Changer le code de " + v.nom, async () => { const [code] = await saisir("Nouveau code", [["6 caractères min."]]); if ((await rpc("mc_srv_code", { p_id: v.id, p_code: code })) !== null) { await rpc("mc_srv_noter", { p_id: v.id, p_code: code }); await prevenir(); alert("Code changé"); serveurs(); } }]);
     ouvrir("🖥 Mes serveurs", L, false, menu);
   }
   // veille après 5 min sans action, exclusion après 10 min
@@ -5257,6 +5266,17 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
       masque.has(i) ? masque.delete(i) : masque.add(i); try { localStorage.setItem("minicity_icones", JSON.stringify([...masque])); } catch (_) {} icones(); }]), false, () => carte());
   }
   const carte0 = carte; carte = function () { carte0(); const c = document.createElement("button"); c.textContent = "👁 Icônes"; c.onclick = icones; el("pan").append(c); };
+  const ouvrirAmis = () => { if (!lancement) { el("start").style.display = "none"; lancement = true; } amis(); };
+  const bAmis = document.createElement("button"); bAmis.className = "mini"; bAmis.textContent = "🤝 AMIS"; bAmis.style.left = "270px"; bAmis.onclick = ouvrirAmis; document.body.append(bAmis);
+  const bAmisT = titreLigne.cloneNode(); bAmisT.id = "amisTitre"; bAmisT.textContent = "🤝 AMIS"; bAmisT.onclick = ouvrirAmis; titreLigne.after(bAmisT);
+  let vues = "";
+  setInterval(async () => {                             // notifications d'invitations (API, pas de message temps réel)
+    if (!user || document.hidden || Date.now() - actif > 300000) return;
+    const { data } = await sb.rpc("mc_social"); if (!data) return;
+    const inv = data.filter(a => a.invite), n = inv.length + data.filter(a => a.etat === "recu").length, k = inv.map(a => a.pseudo).join(", ");
+    bAmis.textContent = bAmisT.textContent = "🤝 AMIS" + (n ? " (" + n + ")" : "");
+    if (k && k !== vues) message("📩 Invitation de " + k); vues = k;
+  }, 30000);
   const b = document.createElement("button"); b.className = "mini"; b.textContent = "👥 MULTI"; b.style.cssText = "left:12px;top:150px"; b.onclick = menu; document.body.append(b);
 }
 
