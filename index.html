@@ -4810,6 +4810,23 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   const suivi = (o, x, y, z, a) => { o.net ||= { p: new THREE.Vector3(x, y, z), a: a || 0, file: [] }; o.net.vu = performance.now(); viser2(o.net, x, y, z, a); };
   const ivM = iaVoiture; iaVoiture = function (v, dt) { if ((v.pris || estInvite()) && !aMoi(v)) return; ivM(v, dt); };
   const ipM = iaPieton; iaPieton = function (p, dt) { if (estInvite() && !p.cible && p.mort <= 0) return; ipM(p, dt); };
+  const perso = v => v.slot !== undefined || v.achat || v.mien || v.hg || v.panne || v === maVoiture || v === joueur.voiture || v === mission?.auto;
+  const ab0 = abimer; abimer = function (v, n) { if (v.pos.x > 5e4 || (estInvite() && v.nid !== undefined && !aMoi(v))) return; ab0(v, n); };   // véhicule caché ou géré par l'hôte : aucun dégât local
+  const trace = [];
+  setInterval(() => {                                   // mon trajet : 10 points par seconde
+    if (!canal) return void (trace.length = 0);
+    const v = joueur.voiture, p = joueur.pos, e = [r1(p.x), r1(p.y), r1(p.z), r1(v ? v.angle : mesh.rotation.y)];
+    if (String(e) !== String(trace.dernier)) { trace.push(e); trace.dernier = e; if (trace.length > 120) trace.shift(); }
+  }, 100);
+  function rejouer(q, dt) {                             // rejoue le trajet reçu, plus vite si on a pris du retard
+    const n = q.tj; if (!n) return;
+    const retard = n.file.length - Math.ceil(10 / cadence()) - 2;
+    n.f += dt * 10 * Math.max(1, Math.min(3, 1 + retard * 0.15));
+    while (n.f >= 1 && n.file.length) { n.de = n.file.shift(); n.f -= 1; }
+    const a = n.de, b = n.file[0]; if (!b) { n.f = 0; n.p = a; return; }
+    if (Math.hypot(b[0] - a[0], b[2] - a[2]) > 30) { n.p = n.de = b; return; }
+    n.p = [a[0] + (b[0] - a[0]) * n.f, a[1] + (b[1] - a[1]) * n.f, a[2] + (b[2] - a[2]) * n.f, a[3] + ecartAngle(b[3], a[3]) * n.f];
+  }
   function monde(m) {
     if (Number.isFinite(m.h)) heure = m.h % 24;
     if (Object.keys(METEOS).includes(m.met)) { meteo.type = m.met; meteo.t = 99; }
@@ -4819,7 +4836,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
       if (e.length === 1) { if (o) o.net = null; continue; }
       if (e.length !== 8 || !TYPES_OK.includes(e[1]) || !e.slice(2).every(Number.isFinite)) continue;
       if (!o || !voitures.includes(o)) { o = engin(e[1], e[2] >>> 0 & 0xffffff, [0, 1, 2].includes(e[3]) ? e[3] : 0); o.nid = e[0]; o.ia = o.pnj = o.dyn = true; voitures.push(o); reg.set(e[0], o); }
-      suivi(o, e[4], e[5], e[6], e[7]);
+      o.epave = false; o.corps.material.color.setHex(e[2] >>> 0 & 0xffffff); suivi(o, e[4], e[5], e[6], e[7]);
     }
     for (const e of Array.isArray(m.p) ? m.p.slice(0, 120) : []) {
       const p = Array.isArray(e) && GENS[e[0]]; if (!p || !e.every(Number.isFinite)) continue;
@@ -4829,11 +4846,11 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     }
   }
   function paquet(tout) {                               // hôte : uniquement ce qui a changé (tout, toutes les 3 s)
-    const pres = o => [...pairs.values()].some(q => Math.hypot(o.pos.x - q.d.p[0], o.pos.z - q.d.p[2]) < 180);
+    const pres = o => [...pairs.values()].some(q => Math.hypot(o.pos.x - q.d.p[0], o.pos.z - q.d.p[2]) < 260);
     const garde = (o, e) => { const k = e.join(); if (!tout && o.env === k) return false; o.env = k; return true; };
     const v = [], p = [];
     for (const o of voitures) {
-      if (o.nid === undefined) { if (!(o.ia || o.pnj) || o.police) continue; o.nid = suivant++; reg.set(o.nid, o); }
+      if (o.nid === undefined) { if (o.police || perso(o)) continue; o.nid = suivant++; reg.set(o.nid, o); }
       const non = aMoi(o) || o.pris || o.epave || (o.police && o.vol) || !pres(o);
       const e = non ? [o.nid] : [o.nid, genre(o), o.corps.material.color.getHex(), o.type || 0, r1(o.pos.x), r1(o.pos.y), r1(o.pos.z), r1(o.angle)];
       if (garde(o, e)) v.push(e);
@@ -4844,13 +4861,15 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   function rendre(v) { v.pris = 0; if (v.mien || v === joueur.voiture) return; v.net = null; if (v.ia && !v.pnj) placer(v); else if (v.pos0) v.pos.copy(v.pos0); }
   function lacher() {                                   // fin de partie : le monde redevient local
     for (const v of [...voitures]) { if (v.dyn) { scene.remove(v.mesh); voitures.splice(voitures.indexOf(v), 1); reg.delete(v.nid); } else if (v.nid !== undefined) rendre(v); }
+    for (const v of voitures) if (v.cache0) { v.pos.copy(v.cache0); v.cache0 = null; }
     GENS.forEach(p => { if (p.net || p.pos.x > 5e4) placerPieton(p); p.net = null; });
   }
   function animerMonde(dt) {
     if (estInvite()) {
       const now = performance.now();
       for (const v of voitures) {
-        if (v.nid === undefined || aMoi(v)) continue;
+        if (v.nid === undefined) { if (!v.police && !perso(v) && v.pos.x < 5e4) { v.cache0 = v.pos.clone(); v.pos.x = 1e5; } continue; }   // copie locale en trop
+        if (aMoi(v)) continue;
         const n = v.net; if (!n || now - n.vu > 7000) { v.pos.x = 1e5; continue; }
         avancer(n, dt); v.pos.copy(n.p); v.angle = v.mesh.rotation.y = n.a;
       }
@@ -4858,7 +4877,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     } else if (estHote()) {
       for (const v of voitures) if (v.pris && performance.now() - v.pris > 5000) rendre(v);
       if (dedans) { for (const v of voitures) if (v.ia) iaVoiture(v, dt); }
-      for (const p of GENS) if ((dedans || !p.proche) && [...pairs.values()].some(q => Math.hypot(p.pos.x - q.d.p[0], p.pos.z - q.d.p[2]) < 180)) iaPieton(p, dt);
+      for (const p of GENS) if ((dedans || !p.proche) && [...pairs.values()].some(q => Math.hypot(p.pos.x - q.d.p[0], p.pos.z - q.d.p[2]) < 260)) iaPieton(p, dt);
     }
   }
   const leM = lireEntrees; lireEntrees = function () { leM(); if (pause) { entree.x = entree.y = 0; entree.saut = entree.tir = entree.appui = false; } };
@@ -4904,7 +4923,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     motosOK = mo; return v;
   }
   function recevoir(d) {                                // données reçues : toujours vérifiées
-    if (!d) return; d = { ...pairs.get(d.id)?.etat, tr: null, m: null, ...d };
+    if (!d) return; d = { ...pairs.get(d.id)?.etat, tr: null, m: null, tj: null, ...d };
     if (!d || typeof d.id !== "string" || !Array.isArray(d.p) || d.p.length !== 4 || !d.p.every(Number.isFinite) || !Array.isArray(d.pol)) return;
     const k = TYPES_OK.includes(d.k) ? d.k : null, c = d.c >>> 0 & 0xffffff, ty = [0, 1, 2].includes(d.ty) ? d.ty : 0;
     const pol = d.pol.slice(0, 5).filter(o => Array.isArray(o) && (o.length === 3 || o.length === 5) && o.every(Number.isFinite));
@@ -4914,6 +4933,8 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     if (salon && !salon.hote) { if (d.m) monde(d.m); }
     else for (const n of Array.isArray(d.pris) ? d.pris.slice(0, 40) : []) { const v = reg.get(n); if (v) { v.pris = performance.now(); if (v !== joueur.voiture && !v.mien) v.pos.x = 1e5; } }
     q.etat = d;
+    const pts = (Array.isArray(d.tj) ? d.tj : []).slice(-40).filter(e => nums(e, 4));
+    q.tj ||= { de: d.p, p: d.p, file: [], f: 0 }; q.tj.file.push(...pts); if (q.tj.file.length > 60) q.tj.file.splice(0, q.tj.file.length - 20);
     const sig = k ? k + c + ty : "";
     if (sig !== q.sig) { if (q.v) scene.remove(q.v.mesh); q.v = k ? engin(k, c, ty) : null; q.sig = sig; if (q.v) q.v.pos.set(d.p[0], d.p[1], d.p[2]); }
     while (q.pol.length < pol.length) q.pol.push(engin("police", 0x1b1f2a));
@@ -4978,10 +4999,11 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     const d = { id: user.id, n: pseudo(), cache: !!dedans || cache, k, c: v?.corps.material.color.getHex(), ty: v?.type || 0,
       p: [r(p.x), r(p.y), r(p.z), r(v ? v.angle : mesh.rotation.y)],
       pol: chaleur >= 1 ? voitures.filter(o => o.police && !o.vol && !o.epave && dist(o.pos, p) < 120).sort((a, b) => dist(a.pos, p) - dist(b.pos, p)).slice(0, 5).map(o => [r(o.pos.x), r(o.pos.z), r(o.angle), ...(o.agent ? [r(o.agent.pos.x), r(o.agent.pos.z)] : [])]) : [] };
+    d.tj = trace.splice(0).slice(-40);
     d.pris = voitures.filter(o => o.nid !== undefined && aMoi(o)).map(o => o.nid); partage(d);
     const tout = performance.now() - clefT > 3000; if (tout) clefT = performance.now();
     if (salon.hote) d.m = paquet(tout);
-    let neuf = tout || d.tr.length > 0 || !!(d.m && (d.m.v.length || d.m.p.length));
+    let neuf = tout || d.tr.length > 0 || d.tj.length > 0 || !!(d.m && (d.m.v.length || d.m.p.length));
     for (const c of ["n", "cache", "k", "c", "ty", "p", "pol", "sk", "ar", "g", "x", "pris"]) {
       const j = JSON.stringify(d[c]); if (!tout && memo[c] === j) { if (c !== "p") delete d[c]; } else { memo[c] = j; neuf = true; }
     }
@@ -5000,9 +5022,9 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     animerMonde(dt);
     const glisser = (o, x, y, z, a) => { o.net ||= { p: o.position.clone(), a: o.rotation.y, file: [] }; viser2(o.net, x, y, z, a); avancer(o.net, dt); o.position.copy(o.net.p); o.rotation.y = o.net.a; };
     for (const q of pairs.values()) {
-      const d = q.d, [x, y, z, a] = d.p;
-      q.h.visible = !d.cache && !q.v; glisser(q.h, x, y, z, a); animer(q.h, dt);
-      if (q.v) { q.v.mesh.visible = !d.cache; glisser(q.v.mesh, x, y, z, a); }
+      rejouer(q, dt); const d = q.d, [x, y, z, a] = q.tj?.p || d.p;
+      q.h.visible = !d.cache && !q.v; q.h.position.set(x, y, z); q.h.rotation.y = a; animer(q.h, dt);
+      if (q.v) { q.v.mesh.visible = !d.cache; q.v.mesh.position.set(x, y, z); q.v.mesh.rotation.y = a; }
       if (q.nom) { q.nom.visible = !d.cache; q.nom.position.copy((q.v ? q.v.mesh : q.h).position); q.nom.position.y += q.v ? 4 : 3.2; }
       if (q.v) q.h.u.tenu = false;
       q.pol.forEach((o, i) => d.pol[i] && glisser(o.mesh, d.pol[i][0], 0, d.pol[i][1], d.pol[i][2]));
