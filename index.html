@@ -151,7 +151,12 @@ const CONFIG = {
     { nom: "Poing",        degats: 25, cadence: 0.45, auto: false, melee: true },
     { nom: "Pistolet",     degats: 35, cadence: 0.3,  auto: false, dispersion: 0.01, portee: 70, prix: 150, lot: 30,  prixLot: 40 },
     { nom: "Mitrailleuse", degats: 14, cadence: 0.09, auto: true,  dispersion: 0.06, portee: 65, prix: 600, lot: 120, prixLot: 100 },
-    { nom: "Fusil à pompe",degats: 18, cadence: 0.8,  auto: false, dispersion: 0.16, portee: 28, prix: 450, lot: 16,  prixLot: 70, plombs: 7 }
+    { nom: "Fusil à pompe",degats: 18, cadence: 0.8,  auto: false, dispersion: 0.16, portee: 28, prix: 450, lot: 16,  prixLot: 70, plombs: 7 },
+    { nom: "Revolver", degats: 60, cadence: 0.6, auto: false, dispersion: 0.008, portee: 75, prix: 900, lot: 18, prixLot: 80 },
+    { nom: "Uzi", degats: 11, cadence: 0.06, auto: true, dispersion: 0.1, portee: 45, prix: 1100, lot: 150, prixLot: 120 },
+    { nom: "Fusil d'assaut", degats: 24, cadence: 0.12, auto: true, dispersion: 0.03, portee: 85, prix: 2500, lot: 90, prixLot: 180 },
+    { nom: "Sniper", degats: 150, cadence: 1.4, auto: false, dispersion: 0, portee: 140, prix: 4000, lot: 10, prixLot: 200 },
+    { nom: "Fusil lourd", degats: 26, cadence: 1.1, auto: false, dispersion: 0.2, portee: 30, prix: 3000, lot: 12, prixLot: 150, plombs: 10 }
   ],
   dureeJour: 600,              // secondes réelles pour un cycle jour/nuit complet
   distanceAffichage: 160,       // distance d'affichage (m) : au-delà, PNJ et véhicules masqués et figés (réglable dans ☰ Menu > Affichage)
@@ -393,7 +398,11 @@ for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
       boite(scene, 3, 12, 3, 0xd8d3c4, cx-12.5, 6, cz+12); boite(scene, 5, 2, 5, 0x8ecae6, cx-12.5, 13, cz+12);
       enseigne("AEROPORT", cx, cz); immeubles.push({ x: cx-12.5, z: cz+12, d: 2.5, h: 14 });
     }
-    } else if ((i*7 + j*3) % 5 === 0) parc(cx, cz, c);
+    } else if (i === 8 && j === 9) {
+    boite(scene, 26, 9, 22, 0xf1e3d3, cx, 4.5, cz - 2); boite(scene, 27, 1, 23, 0x1d6fe0, cx, 9.5, cz - 2);
+    boite(scene, 14, 4, 0.3, 0xa8dadc, cx, 2.2, cz + 9.1); boite(scene, 5, 0.15, 4, 0xffd23f, cx, 0.12, cz + 14);
+    enseigne("CENTRE CO", cx, cz + 10, 12); immeubles.push({ x: cx, z: cz - 2, d: 11, h: 9 });
+  } else if ((i*7 + j*3) % 5 === 0) parc(cx, cz, c);
   else {
     for (const dx of [-7, 7]) for (const dz of [-7, 7]) immeuble(cx + dx, cz + dz);
     arbresRue(cx, cz);
@@ -4000,7 +4009,7 @@ CONFIG.gainsMissions.ambulance = 650;
     { k: "gilet", nom: "🦺 Gilet pare-balles", prix: 250, desc: "absorbe 70 % des dégâts (100 pts)", use: () => { if (gilet >= 100) { message("Gilet déjà neuf"); return false; } gilet = 100; return true; } }
   ];
   const item = k => ITEMS.find(i => i.k === k);
-  window.OBJ = OBJ; window.ITEMS = ITEMS.map(i => i.k);
+  window.OBJ = OBJ; window.ITEMS = ITEMS.map(i => i.k); window.ITEMS_L = ITEMS;
   const SHOPS = [
     { nom: "Supérette", sign: "SUPÉRETTE", cz: -80, col: 0xe9c46a, roof: 0x2a9d8f, items: ["sandwich", "boisson", "appats"] },
     { nom: "Pharmacie", sign: "PHARMA", cz: -30, col: 0xf4f6f8, roof: 0x2bb34a, items: ["pansement", "trousse", "complete"] },
@@ -4298,7 +4307,7 @@ Object.assign(CONFIG.gainsMissions, { pompier: 800, depannage: 700, tournee: 500
     bus: () => window.creerBus ? window.creerBus(0xffc300) : null,
     pompier: camionPompier, depanneuse
   };
-  const spDe = v => v.bus ? "bus" : v.ambu ? "ambulance" : v.pomp ? "pompier" : v.depan ? "depanneuse" : v.splice ? "police" : null;
+  const spDe = v => v.modele ? v.modele : v.bus ? "bus" : v.ambu ? "ambulance" : v.pomp ? "pompier" : v.depan ? "depanneuse" : v.splice ? "police" : null;
   function spawn(k, x, z, a) {
     const v = FAB[k](); if (!v) return null;
     v.ia = false; v.angle = v.mesh.rotation.y = a; v.pos.set(x, 0, z); voitures.push(v); return v;
@@ -4950,6 +4959,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     const c = canal = sb.channel("mc:" + r.salon, { config: { private: true, presence: { key: user.id } } });
     c.on("presence", { event: "sync" }, () => { const l = Object.keys(c.presenceState()); [...pairs.keys()].forEach(k => { if (!l.includes(k)) oter(k); }); clefT = 0; if (salon?.srv) rafraichir(); })
       .on("broadcast", { event: "s" }, ({ payload }) => recevoir(payload))
+      .on("broadcast", { event: "chat" }, ({ payload }) => ajouter("general", String(payload?.n).slice(0, 16) + " : " + String(payload?.t).slice(0, 200)))
       .on("broadcast", { event: "maj" }, () => rafraichir())
       .on("broadcast", { event: "fin" }, () => retour("L'hôte a changé le code ou fermé la partie"))
       .subscribe(s => { if (s === "SUBSCRIBED") { c.track({ t: debut }); message("En ligne : partie " + r.id); } else if (s === "CHANNEL_ERROR") message("Connexion refusée"); });
@@ -5277,7 +5287,114 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     bAmis.textContent = bAmisT.textContent = "🤝 AMIS" + (n ? " (" + n + ")" : "");
     if (k && k !== vues) message("📩 Invitation de " + k); vues = k;
   }, 30000);
+  // ---- Chat : général (temps réel) et privé (groupé toutes les 5 s) ----
+  TYPES_OK.push("m0", "m1", "m2", "m3", "m4");
+  const fils = { general: [] }, envois = {}; let onglet = "general", amisChat = [], nonLus = 0, lecture = 0, dernierChat = 0;
+  const boite2 = document.createElement("div"), tete = document.createElement("div"), corps = document.createElement("div"), saisie = document.createElement("input");
+  boite2.style.cssText = "position:fixed;left:8px;top:90px;width:min(340px,88vw);height:min(300px,55vh);display:none;flex-direction:column;gap:4px;padding:6px;border-radius:10px;background:#0b1526ee;border:1px solid #fff;z-index:6";
+  tete.style.cssText = "display:flex;gap:4px;overflow-x:auto;flex:none"; corps.style.cssText = "flex:1;overflow:auto;font-size:13px"; saisie.maxLength = 200; saisie.placeholder = "Message… (Entrée)";
+  saisie.style.cssText = "padding:8px;border-radius:8px;border:0;user-select:text;-webkit-user-select:text"; boite2.append(tete, corps, saisie); document.body.append(boite2);
+  const bC = document.createElement("button"); bC.className = "mini"; bC.textContent = "💬"; bC.style.left = "360px"; document.body.append(bC);
+  const ouvert = () => boite2.style.display !== "none";
+  function dessiner() {
+    tete.textContent = ""; corps.textContent = "";
+    for (const [id, nom] of [["general", "Général"], ...amisChat.map(a => [a.uid, a.pseudo]), ["x", "✖"]]) {
+      const t = document.createElement("button"); t.className = "mini"; t.style.cssText = "position:static;flex:none" + (id === onglet ? ";background:#2bb34a" : "");
+      t.textContent = nom; t.onclick = () => { if (id === "x") boite2.style.display = "none"; else { onglet = id; dessiner(); } }; tete.append(t);
+    }
+    for (const l of fils[onglet] || []) { const d = document.createElement("div"); d.textContent = l; corps.append(d); }
+    corps.scrollTop = corps.scrollHeight;
+  }
+  function ajouter(fil, texte) {
+    (fils[fil] ||= []).push(texte); if (fils[fil].length > 50) fils[fil].shift();
+    if (ouvert()) dessiner(); else bC.textContent = "💬 " + (++nonLus);
+  }
+  bC.onclick = async () => {
+    nonLus = 0; bC.textContent = "💬"; boite2.style.display = ouvert() ? "none" : "flex"; dessiner();
+    if (ouvert() && user) { const { data } = await sb.rpc("mc_social"); amisChat = (data || []).filter(a => a.etat === "ami"); dessiner(); }
+  };
+  saisie.onkeyup = e => e.stopPropagation();
+  saisie.onkeydown = e => {
+    e.stopPropagation(); const t = saisie.value.trim(); if (e.key !== "Enter" || !t) return;
+    if (!user) return ajouter(onglet, "Connecte-toi pour discuter");
+    if (onglet === "general") {
+      if (!canal || !pairs.size) return ajouter("general", "Personne d'autre dans la partie");
+      if (Date.now() - dernierChat < 1000) return; dernierChat = Date.now(); canal.send({ type: "broadcast", event: "chat", payload: { n: pseudo(), t } });
+    } else (envois[onglet] ||= []).push(t);
+    ajouter(onglet, "Moi : " + t); saisie.value = "";
+  };
+  setInterval(async () => {
+    if (!user || document.hidden) return;
+    for (const uid in envois) { const l = envois[uid].splice(0, 10); if (!envois[uid].length) delete envois[uid]; const { error } = await sb.rpc("mc_mp_envoyer", { p_uid: uid, p_txts: l }); if (error) ajouter(uid, "⚠ Non envoyé"); }
+    if (Date.now() - actif > 300000 || (++lecture % 6 && !(ouvert() && onglet !== "general"))) return;   // lecture : 5 s si privé ouvert, sinon 30 s
+    const { data } = await sb.rpc("mc_mp_lire"); (data || []).forEach(m => { if (!amisChat.some(a => a.uid === m.uid)) amisChat.push({ uid: m.uid, pseudo: m.pseudo }); ajouter(m.uid, m.pseudo + " : " + m.txt); });
+  }, 5000);
   const b = document.createElement("button"); b.className = "mini"; b.textContent = "👥 MULTI"; b.style.cssText = "left:12px;top:150px"; b.onclick = menu; document.body.append(b);
+}
+
+// ============ PARTIE 11 : BANQUE, ARMES, VOITURES, CENTRE COMMERCIAL, VENTES ============
+{
+  let coffre = 0, annonces = [];
+  // armes : réutilise les modèles en main
+  [1, 2, 2, 2, 3].forEach((k, n) => { const g = mesh.u.modeles[k].clone(); mesh.u.bras[0].add(g); mesh.u.modeles[4 + n] = g; });
+  // banque : l'argent au coffre n'est pas touché par l'amende
+  function menuBanque() {
+    const op = (t, max, f) => [t, async () => { const n = Math.min(max, Math.max(0, Math.trunc(+prompt("Montant (max " + max + " $)", max) || 0))); if (n) { f(n); hud(); sauver(); } menuBanque(); }, max <= 0];
+    ouvrir("🏦 Banque · coffre : " + coffre + " $", [op("⬇ Déposer", argent, n => { argent -= n; coffre += n; }), op("⬆ Retirer", coffre, n => { coffre -= n; argent += n; }), ["🔫 Braquer la banque", () => { fermer(); braquer(); }]]);
+  }
+  const cx = contexte; contexte = function () { const c = cx(); return c && c[0] === "BRAQUER" ? ["BANQUE", menuBanque] : c; };
+  // stats de base des 3 modèles classiques + 5 modèles exclusifs
+  const BASE = [null, { vitesse: -1, accel: -1, mani: -1 }, { vitesse: 2, accel: 2, mani: 1 }];
+  const MODELES = { m0: ["Citadine", 1200, 0, { vitesse: -2, accel: 3, mani: 4 }, 0.85], m1: ["Pick-up", 3500, 1, { vitesse: -1, accel: 1, mani: -2 }, 1.1],
+    m2: ["Muscle car", 7000, 0, { vitesse: 3, accel: 4, mani: -2 }, 1.05], m3: ["Limousine", 9000, 0, { vitesse: 1, accel: -2, mani: -3 }, 1], m4: ["Hypercar", 25000, 2, { vitesse: 7, accel: 6, mani: 3 }, 1] };
+  for (const k in MODELES) window.FAB[k] = () => { const [, , t, st, e] = MODELES[k], mo = motosOK; motosOK = false; const v = creerVoiture(0xf4f4f4, false, t); motosOK = mo; v.modele = k; v.pesant = st; v.mesh.scale.set(e, e, k === "m3" ? 1.5 : e); return v; };
+  const sd = window.spDe; window.spDe = v => v.modele || sd(v);
+  const co = conduire; conduire = function (v, dt) { if (!v.modele && !v.pesant && !v.vol && !v.bateau && !v.moto && BASE[v.type]) v.pesant = BASE[v.type]; co(v, dt); };
+  const hb = habiller; habiller = function (v, t) { if (!v.modele) v.pesant = BASE[t]; hb(v, t); };
+  const dc = decrire; decrire = p => MODELES[p.sp] ? MODELES[p.sp][0] + " · " + Math.round(p.pv / CONFIG.pvVoiture * 100) + "% PV" : dc(p);
+  const dp = deposer; deposer = function (i) { const m = joueur.voiture?.modele; dp(i); if (m && parking[i]) { parking[i].sp = m; sauver(); } };
+  const libre = () => parking.findIndex((p, i) => !p && i < 3);
+  const menuModeles = () => ouvrir("🏎 Modèles exclusifs · " + argent + " $", Object.entries(MODELES).map(([k, [nom, prix, , st]]) =>
+    [nom + " : " + prix + " $ (vit " + st.vitesse + ", acc " + st.accel + ", mani " + st.mani + ")", () => {
+      const i = libre(); if (i < 0) return message("Garage plein"); argent -= prix; parking[i] = { sp: k, c: choix(CONFIG.garage.couleurs)[1], t: MODELES[k][2], mods: {}, pv: CONFIG.pvVoiture }; hud(); sauver(); fermer(); message(nom + " livrée au garage"); }, argent < prix]), false, menuConcession);
+  const mc = menuConcession; menuConcession = function () { mc(); const x = document.createElement("button"); x.textContent = "🏎 Modèles exclusifs"; x.onclick = menuModeles; el("pan").append(x); };
+  // ventes : prix raisonnable = 50 % de la valeur totale ; plus c'est cher, plus c'est long
+  const valeur = p => (MODELES[p.sp]?.[1] || { moto: 800, bus: 5000, pompier: 6000, ambulance: 4000, depanneuse: 4000 }[p.sp] || [1500, 2500, 4500][p.t || 0]) + Math.round(CONFIG.garage.ameliorations.reduce((s, a) => s + coutTotal(a, p.mods?.[a.cle] || 0), 0));
+  const delai = a => 20 + 60 * Math.pow(a.prix / (valeur(a.p) / 2), 3);
+  function menuVentes() {
+    const L = [["Mes annonces"]];
+    annonces.forEach((a, n) => {
+      L.push([decrire(a.p) + " · demandé " + a.prix + " $" + (a.offre ? "" : " · en attente d'offre")]);
+      const r = [["Annuler", () => { const i = a.p.sp && !MODELES[a.p.sp] ? [3, 4, 5, 6, 7].find(k => SLOT_SP[k] === a.p.sp && !parking[k]) ?? libre() : libre(); if (i < 0) return message("Garage plein"); parking[i] = a.p; annonces.splice(n, 1); sauver(); menuVentes(); }]];
+      if (a.offre) r.unshift(["✔ Vendre " + a.offre + " $", () => { argent += a.offre; annonces.splice(n, 1); hud(); sauver(); menuVentes(); }], ["✖ Refuser", () => { a.offre = 0; a.t = delai(a); menuVentes(); }]);
+      L.push({ ligne: r });
+    });
+    L.push(["Mettre en vente"]);
+    parking.forEach((p, i) => { if (!p || p.sortie) return; const juste = Math.round(valeur(p) / 2); L.push(["n°" + (i + 1) + " " + decrire(p) + " (raisonnable " + juste + " $)", () => {
+      const prix = Math.trunc(+prompt("Prix demandé", juste) || 0); if (prix > 0) { const a = { p, prix, offre: 0 }; a.t = delai(a); annonces.push(a); parking[i] = null; sauver(); } menuVentes(); }]); });
+    ouvrir("💰 Ventes · " + argent + " $", L, false, menuGarage);
+  }
+  const mg = menuGarage; menuGarage = function () { mg(); const x = document.createElement("button"); x.textContent = "💰 Vendre mes voitures (" + annonces.length + ")"; x.onclick = menuVentes; el("pan").append(x); };
+  // centre commercial : 50 objets (soin, endurance ou collection)
+  const RAYONS = { "🍔 Restauration": [0, "Burger,Pizza,Sushi,Tacos,Glace,Croissant,Salade,Ramen,Donut,Crêpe"], "🥤 Boissons": [1, "Soda,Café,Thé glacé,Smoothie,Limonade,Chocolat chaud,Jus d'orange,Eau minérale,Milkshake,Cocktail de fruits"],
+    "📱 High-tech": [2, "Téléphone,Tablette,Casque audio,Console,Drone,Appareil photo,Montre connectée,Enceinte,Ordinateur portable,Télévision 4K"], "👟 Mode": [2, "Baskets,Lunettes de soleil,Casquette,Blouson en cuir,Sac à main,Parfum,Chapeau,Écharpe,Bottes,Chaîne en or"],
+    "🎁 Loisirs": [2, "Skateboard,Guitare,Ballon,Peluche géante,Maquette,Jeu de société,Livre,Planche de surf,Trottinette,Diamant"] };
+  const rayons = Object.entries(RAYONS).map(([nom, [t, l]], r) => [nom, l.split(",").map((n, i) => {
+    const it = { k: "c" + r + "_" + i, nom: n, prix: t === 2 ? (i + 1) * (i + 1) * 60 + r * 40 : 12 + i * 6, desc: t === 0 ? "+" + (15 + i * 5) + " PV" : t === 1 ? "endurance max" : "objet de collection",
+      use: () => { if (t === 2) { message("Objet de collection"); return false; } if (t) endurance = CONFIG.endurance; else joueur.pv = Math.min(CONFIG.vieJoueur, joueur.pv + 15 + i * 5); return true; } };
+    window.ITEMS_L.push(it); window.ITEMS.push(it.k); return it; })]);
+  const menuRayon = (nom, l) => ouvrir(nom + " · " + argent + " $", l.map(it => [it.nom + " : " + it.prix + " $" + (window.OBJ[it.k] ? " [×" + window.OBJ[it.k] + "]" : ""), () => { argent -= it.prix; window.OBJ[it.k] = (window.OBJ[it.k] || 0) + 1; hud(); menuRayon(nom, l); }, argent < it.prix]), false, menuCentre);
+  function menuCentre() { ouvrir("🏬 Centre commercial", rayons.map(([n, l]) => [n, () => menuRayon(n, l)])); }
+  const CC = { x: rue(8) + P/2, z: rue(9) + P/2 + 14 };
+  const cx2 = contexte; contexte = function () { const c = cx2(); return c || (!dedans && !joueur.voiture && dist(joueur.pos, CC) < 5 ? ["CENTRE CO", menuCentre] : null); };
+  DEST.push(["🏬 Centre", CC]);
+  const li = lieux; lieux = () => [...li(), [CC, "🏬", "#ffd23f"]];
+  const gc = gererCiel; gererCiel = function (dt) {
+    gc(dt);
+    for (const a of annonces) if (!a.offre && (a.t -= dt) <= 0) { a.offre = Math.min(a.prix, Math.round(valeur(a.p) / 2 * hasard(0.8, 1.15))); message("📨 Offre reçue : " + a.offre + " $ (garage)"); }
+  };
+  const dn = donnees; donnees = () => ({ ...dn(), coffre, annonces });
+  const ap = appliquer; appliquer = function (d) { coffre = d.coffre || 0; annonces = (d.annonces || []).map(a => ({ ...a })); ap(d); };
 }
 
 Math.random = alea0;
