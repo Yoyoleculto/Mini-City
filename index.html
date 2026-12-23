@@ -1047,8 +1047,11 @@ function payer(prix, action) {
   argent -= prix; action(); maVoiture = joueur.voiture; hud(); menuGarage();
 }
 // ---- Parking du garage : 3 emplacements (couleur, améliorations et PV sont conservés) ----
-const parking = Array(8).fill(null);
+const parking = Array(15).fill(null);
 const SLOT_SP = [null,null,null,"depanneuse","pompier","bus","ambulance","moto"];
+let slotsPlus = 0;                                     // emplacements voiture achetés (3 de base, 10 au maximum)
+const placeNormale = i => i < 3 || (i >= 8 && i < 8 + slotsPlus);
+const editable = d => !!d && (maisons.includes(d) || !!d.perso);
 const TYPES = ["Berline", "SUV", "Sportive"];
 const hex = c => "#" + c.toString(16).padStart(6, "0");
 function decrire(p) {
@@ -1064,11 +1067,11 @@ function prixSortie(p) {                               // dépend des améliorat
 }
 
 function menuGarage() {
-  const v = joueur.voiture, G = CONFIG.garage; if (!v) return ouvrir("Garage : " + argent + " $", [["🅿 Mes voitures (" + parking.filter(Boolean).length + "/" + parking.length + ")", menuParking]]);
+  const v = joueur.voiture, G = CONFIG.garage; if (!v) return ouvrir("Garage : " + argent + " $", [["🅿 Mes voitures (" + parking.filter(Boolean).length + "/" + (8 + slotsPlus) + ")", menuParking]]);
   v.vitesse = 0;
   const cout = Math.ceil((CONFIG.pvVoiture - v.pv) * G.prixReparation), liste = [];
   if (chaleur >= 1) { const pl = Math.ceil(chaleur) * 300; liste.push(["🚨 Nouvelles plaques (sème la police) : " + pl + " $", () => payer(pl, () => { chaleur = 0; calme = CONFIG.delaiOubli + 1; message("Police semée"); }), argent < pl]); }
-  liste.push(["🅿 Mes voitures (" + parking.filter(Boolean).length + "/" + parking.length + ")", menuParking],
+  liste.push(["🅿 Mes voitures (" + parking.filter(Boolean).length + "/" + (8 + slotsPlus) + ")", menuParking],
     [cout ? "🔧 Réparer : " + cout + " $" : "🔧 Voiture intacte", () => payer(cout, () => { v.pv = CONFIG.pvVoiture; v.corps.rotation.y = v.mesh.children[1].rotation.z = 0; peindre(v); }), !cout || argent < cout],
     ["Améliorations (niveau max " + G.niveauMax + ")", null]);
   for (const a of G.ameliorations) {
@@ -1155,7 +1158,7 @@ function afficherParties() {                           // liste sur l'écran d'a
 }
 function appliquer(d) {
   argent = d.argent; arme = d.arme;
-  if (Array.isArray(d.parking)) d.parking.slice(0, 8).forEach((p, i) => parking[i] = p);
+  if (Array.isArray(d.parking)) d.parking.slice(0, 15).forEach((p, i) => parking[i] = p);
   saisies = null; if (typeof d.heure === "number") heure = d.heure;
   d.possede.forEach((v, i) => possede[i] = v); d.mun.forEach((v, i) => mun[i] = v);
   d.maisons.forEach((v, i) => { if (maisons[i]) maisons[i].achetee = v; });
@@ -2217,7 +2220,7 @@ function menuDepot() {
   const v = joueur.voiture; if (!v) return;
   if (mission?.auto === v) { fermer(); return message("Impossible : voiture de mission"); }
   ouvrir("Où garer ta voiture ?", parking.map((p, k) => [p ? (v.slot === k ? "Sa place n°" : "Remplacer n°") + (k + 1) + " : " + decrire(p) : "n°" + (k + 1) + " : libre",
-    () => deposer(k), (!!p && p.sortie && v.slot !== k) || SLOT_SP[k] !== slotSp(v)]), false, menuParking);
+    () => deposer(k), (!!p && p.sortie && v.slot !== k) || (SLOT_SP[k] || null) !== slotSp(v) || (k >= 8 && !placeNormale(k))]), false, menuParking);
 }
 function menuParking() {
   const v = joueur.voiture;
@@ -2228,6 +2231,7 @@ function menuParking() {
       }, argent < prixRachat()]
     : p.sortie ? ["🚗 n°" + (i + 1) + " " + decrire(p) + " : SORTIE", () => {}, true]
     : ["▶ n°" + (i + 1) + " " + decrire(p) + " : " + prixSortie(p) + " $", () => sortirDuParking(i), argent < prixSortie(p)]);
+  liste.splice(8 + slotsPlus, 15);
   if (v) liste.push(["📥 Garer ma voiture", menuDepot]);
   ouvrir("Mes voitures : " + argent + " $", liste, false, menuGarage);
 }
@@ -2381,7 +2385,7 @@ function acheter(k) {
   const prix = k === "voiture" ? prixConf() : CONC_PRIX[k]; if (argent < prix) return;
   const sp = SPAWN[k];
   if (k === "voiture") {                                                              // la voiture prend un emplacement du garage (sauvegardée avec lui)
-    const i = parking.findIndex((p, i) => !p && i < 3); if (i < 0) return message("Garage plein : libère un emplacement");
+    const i = parking.findIndex((p, i) => !p && placeNormale(i)); if (i < 0) return message("Garage plein : libère un emplacement");
     parking[i] = { c: K.c, t: K.t, mods: { ...K.mods }, pv: CONFIG.pvVoiture, sortie: true };
     maVoiture = spawnSlot(i, parking[i], sp);
   } else poserFlotte({ k, c: K.c, x: sp.x, y: 0, z: sp.z, a: sp.a || 0, pv: CONFIG.pvVoiture });
@@ -2925,7 +2929,7 @@ function dechargerMeubles(r) {
 function ajouterMeuble(e) {
   const f = FURN.find(f => f.k === e.k); if (!f) return;
   const g = new THREE.Group(); f.p.forEach(([l, h, p, c, x, y, z]) => boite(g, l, h, p, c, x, y, z));
-  g.position.set(PIECE + e.x, 0, e.z); g.rotation.y = e.a; interieur.add(g); objMeubles.set(e, g);
+  g.position.set(PIECE + e.x, e.y ? 3.5 : 0, e.z); g.rotation.y = e.a; interieur.add(g); objMeubles.set(e, g);
 }
 function procheMeuble() {
   let best = null, bd = 4.5;
@@ -2949,7 +2953,7 @@ function procheMeuble() {
   const d0 = donnees;
   donnees = () => {
     const d = d0();
-    d.meubles = { inv: { ...invMeubles }, maisons: maisons.map(m => m.meubles.map(({ k, x, z, a }) => ({ k, x, z, a }))),
+    d.meubles = { inv: { ...invMeubles }, maisons: maisons.map(m => m.meubles.map(({ k, x, z, a, y }) => ({ k, x, z, a, y }))),
       rem: remorques.flatMap((r, i) => r.meuble ? [{ i, items: [...r.items] }] : []) };
     return d;
   };
@@ -3118,7 +3122,7 @@ function iniMaison(m) {                               // meubles de base (lit, P
 {
   const am0 = amenager;
   amenager = function (type, t) {
-    if (!maisons.includes(dedans)) return am0(type, t);   // planque : inchangée
+    if (!editable(dedans)) return am0(type, t);   // planque : inchangée
     interieur.clear();
     const b = (l, h, p, c, x, y, z) => boite(interieur, l, h, p, c, PIECE + x, y, z), mur = [0xb9a58c, 0xcfe0e8, 0xf6f1d8][type];
     b(t*2, 0.5, t*2, [0x8a7f74, 0xa9744f, 0xefe9e1][type], 0, -0.25, 0);
@@ -3128,16 +3132,16 @@ function iniMaison(m) {                               // meubles de base (lit, P
   const en2 = entrer; entrer = function (m) { iniMaison(m); en2(m); };
 }
 function demarrerPlacement(e, nouveau) { placement = { e, nouveau, bak: { x: e.x, z: e.z, a: e.a }, dx: 0, dz: 0 }; fermer(); }
-function validerPlacement() { const g = objMeubles.get(placement.e); if (g) g.position.y = 0; placement = null; message("Meuble placé"); }
+function validerPlacement() { const g = objMeubles.get(placement.e); if (g) g.position.y = placement.e.y ? 3.5 : 0; placement = null; message("Meuble placé"); }
 function annulerPlacement() {
   if (!placement) return;
   const { e, nouveau, bak } = placement, g = objMeubles.get(e); placement = null;
   if (nouveau) { dedans.meubles.splice(dedans.meubles.indexOf(e), 1); invMeubles[e.k] = (invMeubles[e.k] || 0) + 1; interieur.remove(g); objMeubles.delete(e); }
-  else if (g) { Object.assign(e, bak); g.position.set(PIECE + e.x, 0, e.z); g.rotation.y = e.a; }
+  else if (g) { Object.assign(e, bak); g.position.set(PIECE + e.x, e.y ? 3.5 : 0, e.z); g.rotation.y = e.a; }
 }
 function poserMeuble(f) {
   const m = dedans, a = mesh.rotation.y, t = m.taille - 1.2, cl = x => Math.max(-t, Math.min(t, x));
-  const e = { k: f.k, x: cl(joueur.pos.x - PIECE + Math.sin(a)*2.5), z: cl(joueur.pos.z + Math.cos(a)*2.5), a: 0 };
+  const e = { k: f.k, x: cl(joueur.pos.x - PIECE + Math.sin(a)*2.5), z: cl(joueur.pos.z + Math.cos(a)*2.5), a: 0, y: joueur.pos.y > 3 ? 1 : 0 };
   m.meubles.push(e); invMeubles[f.k]--; ajouterMeuble(e); demarrerPlacement(e, true);
 }
 function rangerMeuble(e) {
@@ -3156,10 +3160,10 @@ function menuAmenager() {
 function gererPlacement(dt) {
   if (!placement) return;
   const g = objMeubles.get(placement.e);
-  if (!dedans || !maisons.includes(dedans) || !g) { placement = null; return; }
+  if (!dedans || !editable(dedans) || !g) { placement = null; return; }
   const e = placement.e, t = dedans.taille - 1.2;
   e.x = Math.max(-t, Math.min(t, e.x + placement.dx*9*dt)); e.z = Math.max(-t, Math.min(t, e.z + placement.dz*9*dt));
-  g.position.set(PIECE + e.x, 0.15, e.z); g.rotation.y = e.a;
+  if (e.y) e.z = Math.max(1, e.z); g.position.set(PIECE + e.x, e.y ? 3.65 : 0.15, e.z); g.rotation.y = e.a;
 }
 const bAmen = document.createElement("button"), bAnn = document.createElement("button");
 bAmen.className = bAnn.className = "btn";
@@ -3171,7 +3175,7 @@ bAnn.onclick = annulerPlacement;
 addEventListener("keydown", e => {                    // T : tourner · B : menu meubles
   if (e.repeat || !lancement || mortActive) return;
   if (placement && e.code === "KeyT") placement.e.a += Math.PI/2;
-  else if (!placement && !pause && dedans && maisons.includes(dedans) && e.code === "KeyB") menuAmenager();
+  else if (!placement && !pause && dedans && editable(dedans) && e.code === "KeyB") menuAmenager();
 });
 function majTexteObjectif() {
   const t = placement ? "🛋 Joystick : déplacer · ↻ tourner (T) · PLACER" : pch ? pch.txt : null;
@@ -3185,7 +3189,7 @@ function majTexteObjectif() {
   lireEntrees = function () { le(); if (placement) { placement.dx = -entree.x; placement.dz = -entree.y; entree.x = entree.y = 0; entree.saut = false; } };
   const mb = majBoutons;
   majBoutons = function () {
-    mb(); const mai = !!dedans && maisons.includes(dedans), s = (b, v) => { const d = v ? "" : "none"; if (b.style.display !== d) b.style.display = d; };
+    mb(); const mai = !!dedans && editable(dedans), s = (b, v) => { const d = v ? "" : "none"; if (b.style.display !== d) b.style.display = d; };
     s(bAmen, mai); s(bAnn, !!placement); const tx = placement ? "↻ TOURNER" : "🛋 MEUBLES"; if (bAmen.textContent !== tx) bAmen.textContent = tx;
   };
   const cx3 = contexte;
@@ -3193,7 +3197,7 @@ function majTexteObjectif() {
     const p = joueur.pos, v = joueur.voiture;
     if (placement) return ["PLACER", validerPlacement];
     if (pch) return pch.e === "attente" ? ["RELEVER", () => { pch = null; message("Ligne relevée"); }] : pch.e === "touche" ? ["FERRER !", ferrer] : ["TIRER", tirerLigne];
-    if (dedans && maisons.includes(dedans)) {
+    if (dedans && editable(dedans)) {
       const e = dedans.meubles.filter(e => (e.k === "lit" || e.k === "pc") && Math.hypot(p.x - PIECE - e.x, p.z - e.z) < 3.6)
         .sort((a, b) => Math.hypot(p.x - PIECE - a.x, p.z - a.z) - Math.hypot(p.x - PIECE - b.x, p.z - b.z))[0];
       if (e) return e.k === "lit" ? ["DORMIR", dormir] : ["SAUVER", ordinateur];
@@ -3489,7 +3493,7 @@ let argOuv = null;                                    // argent à l'ouverture d
     if (!dedans && !pch && !placement) {
       if (!v) { const a = atms.find(a => a.cd <= 0 && dist(p, a) < 3.2); if (a) return ["PIRATER DAB", () => { hack = { a, t: 5 }; message("Piratage… ne bouge plus"); }]; }
       if (zoneVente(v)) return ["VENDRE : " + prixVente(v) + " $", () => vendre(v)];
-    } else if (dedans && maisons.includes(dedans) && !placement && dedans.meubles) {
+    } else if (dedans && editable(dedans) && !placement && dedans.meubles) {
       if (dedans.meubles.some(e => e.k === "armoire" && Math.hypot(p.x - PIECE - e.x, p.z - e.z) < 3.6)) return ["ARMOIRE", menuSkin];
     }
     return cx9();
@@ -4986,7 +4990,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     const pol = d.pol.slice(0, 5).filter(o => Array.isArray(o) && (o.length === 3 || o.length === 5) && o.every(Number.isFinite));
     let q = pairs.get(d.id);
     if (!q) { if (pairs.size >= M.max - 1) return; q = { h: creerHumain(0x00c2a8), v: null, sig: "", pol: [] }; pairs.set(d.id, q); message(String(d.n).slice(0, 16) + " est là"); }
-    q.d = { p: d.p, cache: !!d.cache, pol }; q.n = String(d.n || "?").slice(0, 16);
+    q.d = { p: d.p, cache: !!d.cache, pol, int: String(d.int || "") }; q.n = String(d.n || "?").slice(0, 16);
     if (salon && !salon.hote) { if (d.m) monde(d.m); }
     else for (const n of Array.isArray(d.pris) ? d.pris.slice(0, 40) : []) { const v = reg.get(n); if (v) { v.pris = performance.now(); if (v !== joueur.voiture && !v.mien) v.pos.x = 1e5; } }
     q.etat = d;
@@ -5031,7 +5035,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     d.g = [...voitures.filter(v => !v.ia && !v.pnj && !v.police && !v.epave && v !== joueur.voiture && (v.slot !== undefined || v === maVoiture || v.achat || v.mien) && dist(v.pos, p) < 160).slice(0, 8)
         .map(v => [v.moto ? "moto" : v.yacht ? "yacht" : v.bateau ? "bateau" : v.vol || window.spDe(v) || "voiture", v.corps.material.color.getHex(), v.type || 0, r(v.pos.x), r(v.pos.y), r(v.pos.z), r(v.angle)]),
       ...remorques.filter(o => dist(o.pos, p) < 160).slice(0, 4).map(o => ["rem_" + (o.t || (o.meuble ? "meuble" : "bateau")), 0, 0, r(o.pos.x), r(o.pos.y), r(o.pos.z), r(o.angle)])];
-    d.gar = parking.map(p => p ? [p.sp || "", p.c, p.t || 0] : null); d.it = window.objets.etat(); d.so = window.objets.sons();
+    d.gar = parking.filter(Boolean).map(p => [p.sp || "", p.c, p.t || 0]); d.gm = window.garageMeubles().map(e => [e.k, e.x, e.z, e.a]); d.it = window.objets.etat(); d.so = window.objets.sons();
     d.x = mortsDecor.filter(it => it.mien).map(it => decors.indexOf(it)).slice(0, 30);
   }
   const casser0 = casser; casser = function (it, v) { it.mien = !distant; casser0(it, v); };
@@ -5055,7 +5059,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     if (Object.keys(canal.presenceState()).length < 2) return;        // seul : aucun message
     const v = joueur.voiture, p = joueur.pos, r = x => Math.round(x * 10) / 10;
     const k = !v ? null : v.moto ? "moto" : v.yacht ? "yacht" : v.bateau ? "bateau" : v.vol || window.spDe(v) || "voiture";
-    const d = { id: user.id, n: pseudo(), cache: !!dedans || cache, k, c: v?.corps.material.color.getHex(), ty: v?.type || 0,
+    const d = { id: user.id, n: pseudo(), cache, k, c: v?.corps.material.color.getHex(), ty: v?.type || 0,
       p: [r(p.x), r(p.y), r(p.z), r(v ? v.angle : mesh.rotation.y)],
       pol: chaleur >= 1 ? voitures.filter(o => o.police && !o.vol && !o.epave && dist(o.pos, p) < 120).sort((a, b) => dist(a.pos, p) - dist(b.pos, p)).slice(0, 5).map(o => [r(o.pos.x), r(o.pos.z), r(o.angle), ...(o.agent ? [r(o.agent.pos.x), r(o.agent.pos.z)] : [])]) : [] };
     d.tj = trace.splice(0).slice(-40); d.deg = degats.splice(0, 30);
@@ -5063,9 +5067,9 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     const tout = performance.now() - clefT > 3000; if (tout) clefT = performance.now();
     if (salon.hote) d.m = paquet(tout);
     let neuf = tout || d.tr.length > 0 || d.tj.length > 0 || d.deg.length > 0 || d.so.length > 0 || !!(d.m && (d.m.v.length || d.m.p.length));
-    d.pa = pass; d.mz = maisons.map((m, i) => m.achetee ? [i, m.meubles.map(e => [e.k, e.x, e.z, e.a])] : null).filter(Boolean);
+    d.int = cleInt(); d.pa = pass; d.mz = maisons.map((m, i) => m.achetee ? [i, m.meubles.map(e => [e.k, e.x, e.z, e.a, e.y || 0])] : null).filter(Boolean);
     if (pass) d.cache = true;
-    for (const c of ["gar", "it", "pa", "mz", "n", "cache", "k", "c", "ty", "p", "pol", "sk", "ar", "g", "x", "pris"]) {
+    for (const c of ["int", "gm", "gar", "it", "pa", "mz", "n", "cache", "k", "c", "ty", "p", "pol", "sk", "ar", "g", "x", "pris"]) {
       const j = JSON.stringify(d[c]); if (!tout && memo[c] === j) { if (c !== "p") delete d[c]; } else { memo[c] = j; neuf = true; }
     }
     if (!neuf) return;
@@ -5085,9 +5089,9 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     const glisser = (o, x, y, z, a) => { o.net ||= { p: o.position.clone(), a: o.rotation.y, file: [] }; viser2(o.net, x, y, z, a); avancer(o.net, dt); o.position.copy(o.net.p); o.rotation.y = o.net.a; };
     for (const q of pairs.values()) {
       rejouer(q, dt); const d = q.d, [x, y, z, a] = q.tj?.p || d.p;
-      q.h.visible = !d.cache && !q.v; q.h.position.set(x, y, z); q.h.rotation.y = a; animer(q.h, dt);
-      if (q.v) { q.v.mesh.visible = !d.cache; q.v.mesh.position.set(x, y, z); q.v.mesh.rotation.y = a; }
-      if (q.nom) { q.nom.visible = !d.cache; q.nom.position.copy((q.v ? q.v.mesh : q.h).position); q.nom.position.y += q.v ? 4 : 3.2; }
+      const ici = d.int === cleInt(); q.h.visible = !d.cache && !q.v && ici; q.h.position.set(x, y, z); q.h.rotation.y = a; animer(q.h, dt);
+      if (q.v) { q.v.mesh.visible = !d.cache && ici; q.v.mesh.position.set(x, y, z); q.v.mesh.rotation.y = a; }
+      if (q.nom) { q.nom.visible = !d.cache && ici; q.nom.position.copy((q.v ? q.v.mesh : q.h).position); q.nom.position.y += q.v ? 4 : 3.2; }
       if (q.v) q.h.u.tenu = false;
       q.pol.forEach((o, i) => d.pol[i] && glisser(o.mesh, d.pol[i][0], 0, d.pol[i][1], d.pol[i][2]));
     }
@@ -5096,26 +5100,28 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   async function amis() {
     if (!user) return menu();
     const { data: l, error } = await sb.rpc("mc_social"); if (error) return alert("Lance social.sql dans Supabase");
-    const { data: moi } = await sb.rpc("mc_moi");
-    const { data: st } = await sb.rpc("mc_statuts");
-    const agir = (f, a) => async () => { const r = await rpc(f, a); if (typeof r === "string") alert(r); amis(); };
-    const occupe = () => salon && (alert("Quitte d'abord ta partie actuelle"), true);
-    const entrer2 = (jeu, id, code) => jeu === "serveur" ? entrerServeur(id, code) : rejoindre(id, code);
-    const L = [["Ton pseudo : " + (moi || pseudo())], ["➕ Ajouter un ami", async () => { const [n] = await saisir("Ajouter un ami", [["Pseudo exact"]]); agir("mc_ami_ajouter", { p_pseudo: n })(); }]];
+    const { data: moi } = await sb.rpc("mc_moi"); const { data: st } = await sb.rpc("mc_statuts");
+    const L = [["Ton pseudo : " + (moi || pseudo())], ["➕ Ajouter un ami", async () => { const [n] = await saisir("Ajouter un ami", [["Pseudo exact"]]); const r = await rpc("mc_ami_ajouter", { p_pseudo: n }); if (r) alert(r); amis(); }]];
     for (const a of l) {
-      const e = (st || []).find(x => x.uid === a.uid) || { statut: "off" }, P = { solo: ["🔵", "partie perso"], multi: ["🟢", "en ligne : " + e.nom], veille: ["🟠", "en veille"], menu: ["🟣", "dans un menu"], off: ["⚪", "hors ligne"] }[e.statut] || ["⚪", ""];
-      L.push([P[0] + " " + a.pseudo + (a.etat === "recu" ? " veut être ton ami" : a.etat === "envoye" ? " (demande envoyée)" : a.invite ? " t'invite !" : " · " + P[1])]);
-      const b = [];
-      if (a.etat === "recu") b.push(["✔ Accepter", agir("mc_ami_accepter", { p_uid: a.uid })]);
-      if (a.etat === "ami") {
-        if (a.invite) b.push(["✅ Rejoindre", async () => { if (occupe()) return; const r = await rpc("mc_invite_accepter", { p_de: a.uid }); if (r) entrer2(r.jeu, r.id, null); else alert("Invitation expirée"); }]);
-        else if (a.id && a.id !== salon?.id) b.push(["🙋 Demander à rejoindre", async () => { if (occupe()) return; const r = await rpc("mc_demander", { p_uid: a.uid }); if (r) alert(r); }], ["🔑 Avec le code", async () => { if (occupe()) return; const [code] = await saisir("Code de " + a.pseudo, [["Code"]]); entrer2(a.jeu, a.id, code); }]);
-        if (salon && a.id !== salon.id) b.push(["📨 Inviter", agir("mc_inviter", { p_uid: a.uid })]);
-      }
-      b.push(["✖", () => { if (confirm("Retirer " + a.pseudo + " ?")) agir("mc_ami_retirer", { p_uid: a.uid })(); }]);
-      L.push({ ligne: b });
+      const e = (st || []).find(x => x.uid === a.uid) || { statut: "off" };
+      const [rond, txt] = { solo: ["🔵", "partie perso"], multi: ["🟢", e.nom], veille: ["🟠", "en veille"], menu: ["🟣", "dans un menu"] }[e.statut] || ["⚪", "hors ligne"];
+      L.push([rond + " " + a.pseudo + " · " + (a.etat === "recu" ? "demande d'ami" : a.etat === "envoye" ? "en attente" : a.invite ? "t'invite !" : txt), () => ficheAmi(a)]);
     }
     ouvrir("🤝 Amis", L, false, lancement ? menuPrincipal : undefined);
+  }
+  function ficheAmi(a) {
+    const agir = (f, x) => async () => { const r = await rpc(f, x); if (typeof r === "string") alert(r); amis(); };
+    const occupe = () => salon && (alert("Quitte d'abord ta partie actuelle"), true), aller = (jeu, id, code) => jeu === "serveur" ? entrerServeur(id, code) : rejoindre(id, code), L = [];
+    if (a.etat === "recu") L.push(["✔ Accepter", agir("mc_ami_accepter", { p_uid: a.uid })]);
+    if (a.etat === "ami") {
+      if (a.invite) L.push(["✅ Rejoindre (invitation)", async () => { if (occupe()) return; const r = await rpc("mc_invite_accepter", { p_de: a.uid }); if (r) aller(r.jeu, r.id, null); else alert("Invitation expirée"); }]);
+      if (a.id && a.id !== salon?.id) L.push(["🙋 Demander à rejoindre", async () => { if (occupe()) return; const r = await rpc("mc_demander", { p_uid: a.uid }); if (r) alert(r); }],
+        ["🔑 Rejoindre avec le code", async () => { if (occupe()) return; const [code] = await saisir("Code de " + a.pseudo, [["Code"]]); aller(a.jeu, a.id, code); }]);
+      if (salon && a.id !== salon.id) L.push(["📨 Inviter", agir("mc_inviter", { p_uid: a.uid })]);
+      L.push(["💬 Message privé", () => { fermer(); amisChat.some(x => x.uid === a.uid) || amisChat.push(a); onglet = a.uid; boite2.style.display = "flex"; dessiner(); }]);
+    }
+    L.push(["✖ Retirer des amis", () => { if (confirm("Retirer " + a.pseudo + " ?")) agir("mc_ami_retirer", { p_uid: a.uid })(); }]);
+    ouvrir(a.pseudo, L, false, amis);
   }
   function menu() {
     const L = [];
@@ -5134,7 +5140,8 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     ouvrir("🌐 Jouer en ligne", L, false, lancement ? menuPrincipal : undefined);
   }
   client()?.auth.getSession().then(r => { user = r.data.session?.user || null; profil(); });
-  window.amisGarages = () => [...pairs.values()].filter(q => Array.isArray(q.etat?.gar)).map(q => ({ n: q.n, gar: q.etat.gar }));
+  window.amisGarages = () => [...pairs].filter(([, q]) => Array.isArray(q.etat?.gar)).map(([id, q]) => ({ id, n: q.n, gar: q.etat.gar, gm: q.etat.gm }));
+  const cleInt = () => !dedans ? "" : dedans.cle || (maisons.includes(dedans) ? "h:" + user?.id + ":" + maisons.indexOf(dedans) : dedans.perso ? "g:" + user?.id : dedans.nom);
   let pass = null;                                      // id du conducteur dont je suis passager
   const places = q => ["moto", "depanneuse", "bateau"].includes(q.etat?.k) ? 1 : 3;
   const passagers = id => [...pairs].filter(([, q]) => q.etat?.pa === id).map(([k]) => k);
@@ -5153,13 +5160,14 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   };
   const bvP2 = basculerVoiture; basculerVoiture = function () { if (pass) return descendre(); bvP2(); };
   const maisonDe = i => [...pairs.values()].map(q => ({ q, e: (Array.isArray(q.etat?.mz) ? q.etat.mz : []).find(e => Array.isArray(e) && e[0] === i) })).find(o => o.e);
-  function visiter(m, meubles) {
+  function visiter(m, meubles, cle) {
     if (chaleur && calme < 2) return message("Impossible : la police te voit !");
     const t = m.taille, mur = (l, h, p, c, x, y, z) => boite(interieur, l, h, p, c, PIECE + x, y, z);
-    dedans = { nom: m.nom, taille: t, type: m.type, soin: 0, zone: m.zone, visite: true };
+    dedans = { nom: m.nom, taille: t, type: m.type, soin: 0, zone: m.zone, visite: true, cle };
     interieur.clear(); objMeubles.clear(); porte.z = -t + 1.5;
     mur(t * 2, 0.5, t * 2, 0xa9744f, 0, -0.25, 0); mur(t * 2, 3, 0.5, 0xcfe0e8, 0, 1.5, t); for (const x of [-t, t]) mur(0.5, 3, t * 2, 0xcfe0e8, x, 1.5, 0); mur(3, 0.05, 1.4, 0x2bb34a, 0, 0.03, porte.z);
-    (Array.isArray(meubles) ? meubles : []).slice(0, 60).forEach(f => { if (Array.isArray(f) && f.slice(1).every(Number.isFinite)) ajouterMeuble({ k: f[0], x: f[1], z: f[2], a: f[3] }); });
+    (Array.isArray(meubles) ? meubles : []).slice(0, 60).forEach(f => { if (Array.isArray(f) && f.slice(1).every(Number.isFinite)) ajouterMeuble({ k: f[0], x: f[1], z: f[2], a: f[3], y: f[4] }); });
+    if (m.type === 2) window.etage(t);
     joueur.pos.set(PIECE, 0, 0);
   }
   const cxP = contexte; contexte = function () {
@@ -5169,7 +5177,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     if (canal && !dedans && !joueur.voiture) {
       for (const [id, q] of pairs) if (q.v?.mesh.visible && dist(q.v.mesh.position, p) < 6 && passagers(id).length < places(q)) return ["MONTER : " + q.n, () => { quitterCachette(); pass = id; }];
       const i = maisons.findIndex(m => !m.achetee && dist(p, m.zone) < 5), o = i >= 0 && maisonDe(i);
-      if (o) return ["VISITER : " + o.q.n, () => visiter(maisons[i], o.e[1])];
+      if (o) return ["VISITER : " + o.q.n, () => visiter(maisons[i], o.e[1], "h:" + [...pairs].find(x => x[1] === o.q)[0] + ":" + i)];
     }
     return cxP();
   };
@@ -5227,12 +5235,18 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     await rafraichir(); fermer();
   }
   async function serveurs() {
-    const l = await rpc("mc_srv_liste"); if (!l) return;
-    const L = l.map(v => ["▶ " + v.nom + (v.besoin ? " 🔒" : ""), async () => entrerServeur(v.id, v.besoin ? (await saisir("Le code a changé", [["Nouveau code"]]))[0] : null)]);
-    L.push(["➕ Créer un serveur", async () => { const [nom] = await saisir("Créer un serveur", [["Nom du serveur"]]); const code = Math.random().toString(36).slice(2, 10).toUpperCase(); const id = await rpc("mc_srv_creer", { p_nom: nom, p_code: code }); if (!id) return; await rpc("mc_srv_noter", { p_id: id, p_code: code }); await entrerServeur(id, code); menu(); }],
-      ["🔑 Rejoindre un nouveau serveur", async () => { const [id, code] = await saisir("Rejoindre un serveur", [["ID"], ["Code"]]); entrerServeur(id.toUpperCase(), code); }]);
-    for (const v of l) if (v.proprio) L.push(["✏ Changer le code de " + v.nom, async () => { const [code] = await saisir("Nouveau code", [["6 caractères min."]]); if ((await rpc("mc_srv_code", { p_id: v.id, p_code: code })) !== null) { await rpc("mc_srv_noter", { p_id: v.id, p_code: code }); await prevenir(); alert("Code changé"); serveurs(); } }]);
+    const { data: l, error } = await sb.rpc("mc_srv_recents"); if (error) return alert("Lance gestion_serveurs.sql dans Supabase");
+    const L = [["➕ Créer un serveur", async () => { const [nom] = await saisir("Créer un serveur", [["Nom du serveur"]]); const code = Math.random().toString(36).slice(2, 10).toUpperCase(); const id = await rpc("mc_srv_creer", { p_nom: nom, p_code: code }); if (!id) return; await rpc("mc_srv_noter", { p_id: id, p_code: code }); await entrerServeur(id, code); menu(); }],
+      ["🔑 Rejoindre un nouveau serveur", async () => { const [id, code] = await saisir("Rejoindre un serveur", [["ID"], ["Code"]]); entrerServeur(id.toUpperCase(), code); }]];
+    for (const v of l) L.push([(v.proprio ? "👑 " : "▶ ") + v.nom + (v.besoin ? " 🔒" : ""), () => ficheServeur(v)]);
     ouvrir("🖥 Mes serveurs", L, false, menu);
+  }
+  function ficheServeur(v) {
+    const L = [["▶ Rejoindre", async () => entrerServeur(v.id, v.besoin ? (await saisir("Le code a changé", [["Nouveau code"]]))[0] : null)]];
+    if (v.proprio) L.push(["🔑 Changer le code", async () => { const [code] = await saisir("Nouveau code", [["6 caractères min."]]); if ((await rpc("mc_srv_code", { p_id: v.id, p_code: code })) !== null) { await rpc("mc_srv_noter", { p_id: v.id, p_code: code }); await prevenir(); alert("Code changé"); serveurs(); } }],
+      ["✏ Renommer", async () => { const [nom] = await saisir("Renommer " + v.nom, [["Nouveau nom", "text", v.nom]]); if ((await rpc("mc_srv_renommer", { p_id: v.id, p_nom: nom })) !== null) serveurs(); }],
+      ["🗑 Supprimer le serveur", async () => { if (!confirm("Supprimer " + v.nom + " et toutes ses progressions ? Définitif.")) return; if ((await rpc("mc_srv_supprimer", { p_id: v.id })) !== null) { await prevenir(); serveurs(); } }]);
+    ouvrir(v.nom + " · ID " + v.id, L, false, serveurs);
   }
   // veille après 5 min sans action, exclusion après 10 min
   let actif = Date.now(), veille = null;
@@ -5374,7 +5388,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   let tr = null;
   const fen = document.createElement("div"); fen.style.cssText = "position:fixed;inset:8% 4%;display:none;flex-direction:column;gap:8px;overflow:auto;padding:12px;border-radius:14px;background:#0b1526f2;border:2px solid #fff;z-index:11"; document.body.append(fen);
   const envoi = (a, etape, plus) => canal?.send({ type: "broadcast", event: "tr", payload: { a, de: user.id, etape, ...plus } });
-  const slot = () => parking.findIndex((p, i) => !p && i < 3);
+  const slot = () => parking.findIndex((p, i) => !p && placeNormale(i));
   const propre = l => ({ m: Math.max(0, Math.min(1e9, Math.trunc(+l?.m || 0))), o: (Array.isArray(l?.o) ? l.o : []).filter(k => window.ITEMS.includes(k)).slice(0, 5),
     v: l?.v ? { sp: window.MODELES[l.v.sp] ? l.v.sp : undefined, c: l.v.c >>> 0 & 0xffffff, t: [0, 1, 2].includes(l.v.t) ? l.v.t : 0, pv: Math.max(1, Math.min(CONFIG.pvVoiture, +l.v.pv || 1)),
       mods: Object.fromEntries(CONFIG.garage.ameliorations.map(a => [a.cle, Math.max(0, Math.min(10, Math.trunc(+l.v.mods?.[a.cle] || 0)))])) } : null });
@@ -5407,7 +5421,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     el2("div", "Tu donnes : " + nomLot(propre(m)) + (tr.okMoi ? " ✅" : "")); el2("div", "Tu reçois : " + nomLot(tr.lui) + (tr.okLui ? " ✅" : ""));
     const sous = el2("input"); sous.type = "number"; sous.placeholder = "Argent à donner"; sous.value = m.m || ""; sous.style.cssText = "padding:10px;user-select:text"; sous.onchange = () => { m.m = Math.max(0, Math.min(argent, Math.trunc(+sous.value || 0))); change(); };
     choix2("➕ Objet du sac", window.ITEMS_L.filter(i => (window.OBJ[i.k] || 0) > m.o.filter(k => k === i.k).length).map(i => [i.nom, i.k]), k => { if (m.o.length < 5) m.o.push(k); });
-    choix2("🚗 Voiture du garage", parking.map((p, i) => p && !p.sortie && i < 3 ? [decrire(p), i] : null).filter(Boolean), i => { m.i = i; m.ref = parking[i]; m.v = { ...parking[i] }; });
+    choix2("🚗 Voiture du garage", parking.map((p, i) => p && !p.sortie && placeNormale(i) ? [decrire(p), i] : null).filter(Boolean), i => { m.i = i; m.ref = parking[i]; m.v = { ...parking[i] }; });
     const bt = (t, f, c) => { const x = el2("button", t); x.style.cssText = "padding:12px;border-radius:10px;border:2px solid #fff;color:#fff;font-weight:700;background:" + c; x.onclick = f; };
     bt("↺ Tout retirer", () => { Object.assign(m, { m: 0, o: [], v: null }); change(); }, "#24385a");
     if (tr.h) el2("h2", "⏱ Échange dans " + Math.max(0, tr.reste) + " s");
@@ -5474,7 +5488,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   const hb = habiller; habiller = function (v, t) { if (!v.modele) v.pesant = BASE[t]; hb(v, t); };
   const dc = decrire; decrire = p => MODELES[p.sp] ? MODELES[p.sp][0] + " · " + Math.round(p.pv / CONFIG.pvVoiture * 100) + "% PV" : dc(p);
   const dp = deposer; deposer = function (i) { const m = joueur.voiture?.modele; dp(i); if (m && parking[i]) { parking[i].sp = m; sauver(); } };
-  const libre = () => parking.findIndex((p, i) => !p && i < 3);
+  const libre = () => parking.findIndex((p, i) => !p && placeNormale(i));
   const menuModeles = () => ouvrir("🏎 Nouveaux modèles · " + argent + " $", Object.entries(MODELES).map(([k, [nom, prix, , st]]) =>
     [nom + " : " + prix + " $ (vit " + st.vitesse + ", acc " + st.accel + ", mani " + st.mani + ")", () => {
       const i = libre(); if (i < 0) return message("Garage plein"); argent -= prix; parking[i] = { sp: k, c: choix(CONFIG.garage.couleurs)[1], t: MODELES[k][2], mods: {}, pv: CONFIG.pvVoiture }; hud(); sauver(); fermer(); message(nom + " livrée au garage"); }, argent < prix]), false, menuConcession);
@@ -5591,7 +5605,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   const VET = [["h","T-shirt",80],["b","Pantalon",100],["c","Casquette",60],["l","Lunettes",90]].flatMap(([t, n, prix]) => CONFIG.garage.couleurs.map(([cn, c]) => ({ v: t + "|" + c + "|" + n + " " + cn.toLowerCase(), prix })));
   const lire = v => { const [t, c, nom] = v.split("|"); return { t, c: +c, nom }; };
   function vetements() {
-    const chez = !!dedans && maisons.includes(dedans), l = [["Dans le sac : " + sacV.length + "/15"]];
+    const chez = !!dedans && editable(dedans), l = [["Dans le sac : " + sacV.length + "/15"]];
     sacV.forEach((v, i) => { const { t, c, nom } = lire(v), mis = porte[t] === c;
       l.push({ ligne: [[(mis ? "✔ " : "") + nom, () => { if (mis) delete porte[t]; else porte[t] = c; habille(); vetements(); }], ...(chez ? [["🏠 Déposer", () => { garde.push(...sacV.splice(i, 1)); if (mis) delete porte[t]; habille(); sauver(); vetements(); }]] : [])] }); });
     if (chez) { l.push(["Chez toi : " + garde.length]); garde.forEach((v, i) => l.push(["⬆ Reprendre " + lire(v).nom, () => { if (window.place("vet_") && sacV.length < 15) { sacV.push(...garde.splice(i, 1)); sauver(); } vetements(); }])); }
@@ -5768,7 +5782,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     for (let i = 0; i < l.length; i += 4) L.push({ ligne: l.slice(i, i + 4).map((x, j) => [(choisi === i + j ? "✔ " : "") + x.n + " " + x.prix + " $", () => { choisi = i + j; menuConfig(); }]) });
     for (let i = 0; i < G.couleurs.length; i += 5) L.push({ ligne: G.couleurs.slice(i, i + 5).map(([nom, c]) => [(K.c === c ? "✔ " : "") + nom, () => { K.c = c; menuConfig(); }, false, "background:" + hex(c) + ";color:" + (clair(c) ? "#000" : "#fff")]) });
     L.push(["✅ ACHETER : " + prix + " $", () => {
-      const i = parking.findIndex((p, i) => !p && i < 3); if (i < 0) return message("Garage plein");
+      const i = parking.findIndex((p, i) => !p && placeNormale(i)); if (i < 0) return message("Garage plein");
       argent -= prix; parking[i] = { sp: m.sp, c: K.c, t: m.t, mods: {}, pv: CONFIG.pvVoiture, sortie: true }; maVoiture = spawnSlot(i, parking[i], SPAWN.voiture);
       maVoiture.teinte.setHex(K.c); peindre(maVoiture); hud(); sauver(); fermer(); message("Livrée au concessionnaire"); }, argent < prix]);
     ouvrir("Concessionnaire · " + argent + " $", L, false, menuConcession);
@@ -5776,7 +5790,9 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   // villa : mezzanine et escalier
   let haut = null;
   const am = amenager; amenager = function (type, t) {
-    am(type, t); haut = null; if (type !== 2 || !maisons.includes(dedans)) return;
+    am(type, t); haut = null; if (type === 2 && maisons.includes(dedans)) etage(t);
+  };
+  const etage = window.etage = t => {
     haut = new THREE.Group(); const b = (l, h, p, c, x, y, z, par = haut) => boite(par, l, h, p, c, PIECE + x, y, z);
     b(t * 2 - 3, .25, t, 0xa9744f, -1.5, 3.4, t / 2); b(t * 2 - 3, .8, .15, 0x5c4033, -1.5, 3.95, .1);
     b(3, .8, 4, 0x1d6fe0, -t + 3, 3.9, t - 3); b(4, .9, 1.4, 0xd1495b, 2, 3.95, t - 1.5); b(1.6, 2, 1.6, 0x2f8a46, t - 5, 4.5, t - 2);
@@ -5784,34 +5800,49 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     b(3, .25, t, 0xa9744f, t - 1.5, 3.4, t / 2); interieur.add(haut);
   };
   const hs = hauteurSol; hauteurSol = function (x, z, y) {
-    if (!haut || !dedans || !maisons.includes(dedans)) return hs(x, z, y);
+    if (!haut || !dedans || !(maisons.includes(dedans) || dedans.visite) || dedans.type !== 2) return hs(x, z, y);
     const t = dedans.taille, lx = x - PIECE;
     if (lx > t - 3 && z < 0 && z > -t + 2) { const h = 3.5 * (z + t - 2) / (t - 2); if (y > h - 1.2) return h; }
     return z >= 0 && y > 2.8 ? 3.5 : 0;
   };
   // garage visitable (le mien ou celui d'un ami)
-  function visiterGarage(liste, nom) {
+  const GAR = { nom: "Garage", taille: 19, type: 0, soin: 0, zone: garage, expo: true, perso: true, meubles: [] };
+  window.garageMeubles = () => GAR.meubles;
+  function visiterGarage(liste, nom, ami) {
     if (joueur.voiture) return message("Descends de voiture");
-    fermer(); dedans = { nom: "Garage", taille: 19, type: 0, soin: 0, zone: garage, expo: true }; interieur.clear();
+    fermer(); dedans = ami ? { nom: "Garage", taille: 19, type: 0, soin: 0, zone: garage, expo: true, cle: "g:" + ami.id } : GAR; interieur.clear(); objMeubles.clear(); porte.z = -17.5;
     const b = (l, h, p, c, x, y, z) => boite(interieur, l, h, p, c, PIECE + x, y, z);
     b(38, .5, 38, 0x2b2f3a, 0, -.25, 0); b(38, 5, .5, 0x3b4256, 0, 2.5, 19); for (const x of [-19, 19]) b(.5, 5, 38, 0x3b4256, x, 2.5, 0);
     for (const x of [-18.6, 18.6]) b(.2, .2, 34, 0x4dd8ff, x, 4, 0); b(34, .2, .2, 0xffc300, 0, 4, 18.6);
     for (let x = -16; x <= 16; x += 8) { b(2.5, 1.4, 1, 0xc0392b, x, .7, 18); b(.8, 1.2, .8, 0x15171c, x + 2, .6, 17.6); }
-    liste.slice(0, 8).forEach((e, i) => {
-      if (!Array.isArray(e)) return; const [sp, c, t] = e, x = -13.5 + (i % 4) * 9, z = i < 4 ? -3 : 9;
+    liste.filter(Boolean).slice(0, 15).forEach((e, i) => {
+      if (!Array.isArray(e)) return; const [sp, c, t] = e, x = -14 + (i % 5) * 7, z = -7 + (i / 5 | 0) * 8;
       const v = sp === "moto" ? creerMoto() : window.FAB[sp] ? window.FAB[sp]() : creerVoiture(c >>> 0 & 0xffffff, false, [0, 1, 2].includes(t) ? t : 0);
       v.corps.material.color.setHex(c >>> 0 & 0xffffff); scene.remove(v.mesh); interieur.add(v.mesh); v.mesh.position.set(PIECE + x, .3, z); v.mesh.rotation.y = Math.PI + .5;
-      b(6, .25, 7.5, 0xd4a017, x, .13, z);
+      b(5, .25, 6.5, 0xd4a017, x, .13, z);
     });
+    (ami ? (Array.isArray(ami.gm) ? ami.gm : []).slice(0, 60).filter(f => Array.isArray(f) && f.slice(1).every(Number.isFinite)).map(f => ({ k: f[0], x: f[1], z: f[2], a: f[3] })) : GAR.meubles).forEach(ajouterMeuble);
     enseigne(nom, PIECE, 17, 5.5); interieur.add(scene.children[scene.children.length - 1]); joueur.pos.set(PIECE, 0, -16);
   }
   const mg = menuGarage; menuGarage = function () {
     mg(); const ajout = (t, f) => { const b = document.createElement("button"); b.textContent = t; b.onclick = f; el("pan").append(b); };
-    ajout("🚪 Entrer dans mon garage", () => visiterGarage(parking.map(p => p ? [p.sp || "", p.c, p.t || 0] : null), "MON GARAGE"));
-    for (const q of window.amisGarages?.() || []) ajout("👀 Garage de " + q.n, () => visiterGarage(q.gar, q.n.toUpperCase()));
+    ajout("🚪 Entrer dans mon garage", () => visiterGarage(parking.map(p => p ? [p.sp || "", p.c, p.t || 0] : null), "MON GARAGE", null));
+    for (const q of window.amisGarages?.() || []) ajout("👀 Garage de " + q.n, () => visiterGarage(q.gar, q.n.toUpperCase(), q));
   };
+  const mg2 = menuGarage; menuGarage = function () {
+    mg2(); if (slotsPlus >= 7) return; const prix = [3000, 6000, 10000, 15000, 22000, 30000, 40000][slotsPlus], b = document.createElement("button");
+    b.textContent = "➕ Emplacement voiture (" + (3 + slotsPlus) + "/10) : " + prix + " $"; b.disabled = argent < prix;
+    b.onclick = () => { argent -= prix; slotsPlus++; hud(); sauver(); menuGarage(); }; el("pan").append(b);
+  };
+  const gcE = gererCiel; gererCiel = function (dt) {                    // l'étage n'est visible que quand on y est
+    gcE(dt); if (!dedans) return; const en = joueur.pos.y > 2.5; if (haut) haut.visible = en;
+    for (const [e, g] of objMeubles) g.visible = !e.y || en;
+  };
+  const dn = donnees; donnees = () => ({ ...dn(), slotsPlus, garageM: GAR.meubles.map(e => ({ ...e })) });
+  const ap = appliquer; appliquer = function (d) { slotsPlus = Math.min(7, d.slotsPlus || 0); GAR.meubles = (d.garageM || []).map(e => ({ ...e })); ap(d); };
   const cx = contexte; contexte = function () {
     if (!dedans?.expo) return cx();
+    if (placement) return cx();
     return joueur.pos.z < -13 && Math.abs(joueur.pos.x - PIECE) < 5 ? ["SORTIR", quitterMaison] : null;
   };
 }
