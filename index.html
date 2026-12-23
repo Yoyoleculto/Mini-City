@@ -3253,12 +3253,12 @@ let argOuv = null;                                    // argent à l'ouverture d
   const COUPES = ["Chauve", "Courts", "Longs", "Crête"];
   const phong = c => new THREE.MeshPhongMaterial({ color: c, shininess: 0, specular: 0 });
   let coiffure = null;
-  const appliquerSkin = () => {
-    const u = mesh.u, tete = mesh.children[5], S = SKIN, mp = phong(S.peau), mh = phong(S.haut), mb = phong(S.bas);
+  const appliquerSkin = (h = mesh, S = SKIN) => {
+    const u = h.u, tete = h.children[5], mp = phong(S.peau), mh = phong(S.haut), mb = phong(S.bas);
     tete.material = mp; u.bras.forEach(b => b.children[0].material = mp);
     u.torse.material = u.mat = mh; u.jambes.forEach(j => j.children[0].material = mb);
-    if (coiffure) mesh.remove(coiffure);
-    coiffure = null; if (!S.coupe) return;
+    if (u.coiffure) h.remove(u.coiffure);
+    u.coiffure = null; if (!S.coupe) return;
     const g = new THREE.Group(), hm = phong(S.cheveux);
     const b = (l, h, p, x, y, z) => { const m = new THREE.Mesh(cube, hm); m.scale.set(l, h, p); m.position.set(x, y, z); g.add(m); };
     if (S.coupe === 3) b(0.14, 0.35, 0.6, 0, 2.62, 0);
@@ -3266,8 +3266,9 @@ let argOuv = null;                                    // argent à l'ouverture d
       b(0.6, 0.16, 0.6, 0, 2.5, 0); b(0.6, 0.3, 0.12, 0, 2.32, -0.3);
       if (S.coupe === 2) { b(0.62, 1, 0.14, 0, 2.0, -0.32); b(0.14, 0.6, 0.5, -0.3, 2.2, -0.05); b(0.14, 0.6, 0.5, 0.3, 2.2, -0.05); }
     }
-    mesh.add(g); coiffure = g;
+    h.add(g); u.coiffure = g;
   };
+  window.skin = { S: SKIN, mettre: appliquerSkin };
   appliquerSkin();
   const menuSkin = () => {
     const G = CONFIG.garage.couleurs.map(c => c[1]), peaux = [0xffdbac, 0xf1c29b, 0xe0ac69, 0xc68642, 0x8d5524, 0x5c3a21], cheveux = [0x1b1b1b, 0x4a2c17, 0xb5651d, 0xe6c27a, 0xd1495b, 0x2a6fd6, 0xf4f4f4];
@@ -4777,10 +4778,14 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
 {
   const M = CONFIG.multi, pairs = new Map(), TYPES_OK = ["voiture","moto","bateau","yacht","avion","helico","police","bus","ambulance","pompier","depanneuse"];
   let sb = null, user = null, canal = null, salon = null, t = 0, debut = 0, battement = 0, dernier = "", calme10 = 0;
-  const TRAFIC = voitures.slice(0, CONFIG.nombreVoitures), GENS = pietons.slice(0, CONFIG.nombrePNJ), HZ = [0.5, 1, 2, 4];
-  let hz = 2, hzHote = 0, envoiT = 0, pingT = 0;
-  try { const h = +localStorage.getItem("minicity_hz"); if (HZ.includes(h)) hz = h; } catch (_) {}
-  const cadence = () => salon && !salon.hote && hzHote || hz;
+  const TRAFIC = voitures.slice(0, CONFIG.nombreVoitures), GENS = pietons.slice(0, CONFIG.nombrePNJ), tirs = [], traits = [];
+  let hz = 2, estAdmin = false, distant = false, envoiT = 0, pingT = 0;
+  const cadence = () => hz;
+  async function profil() {                             // droits admin et cadence commune, lus sur le serveur
+    if (!user) return void (estAdmin = false);
+    const [a, h] = await Promise.all([sb.rpc("mc_est_admin"), sb.rpc("mc_lire_hz")]);
+    estAdmin = a.data === true; if (+h.data > 0) hz = +h.data;
+  }
   const invite = o => canal && salon && !salon.hote && performance.now() - o.cibT < Math.max(2500, 3000 / cadence());
   function suivre(o, dt) {
     const c = o.cib; if (!c) return;
@@ -4818,10 +4823,10 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     let r = creer ? await sb.auth.signUp({ email, password, options: { data: { pseudo: nom } } }) : await sb.auth.signInWithPassword({ email, password });
     if (!r.error && !r.data.session) r = await sb.auth.signInWithPassword({ email, password });
     if (r.error) return alert(creer ? "Inscription refusée (pseudo ou email déjà pris ?) : " + r.error.message : r.error.message);
-    user = r.data.session.user; menu();
+    user = r.data.session.user; await profil(); menu();
   }
-  function oter(id) { const q = pairs.get(id); if (!q) return; [q.h, q.v, ...q.pol].forEach(o => o && scene.remove(o.mesh || o)); pairs.delete(id); }
-  function couper() { if (canal) sb.removeChannel(canal); canal = null; salon = null; dernier = ""; [...pairs.keys()].forEach(oter); hzHote = 0;
+  function oter(id) { const q = pairs.get(id); if (!q) return; [q.h, q.v, q.nom, ...q.pol, ...(q.g || []), ...(q.ag || [])].forEach(o => o && scene.remove(o.mesh || o)); pairs.delete(id); }
+  function couper() { if (canal) sb.removeChannel(canal); canal = null; salon = null; dernier = ""; [...pairs.keys()].forEach(oter);
     TRAFIC.forEach(v => { if (v.pos.x > 5e4) placer(v); v.cibT = 0; }); GENS.forEach(p => { if (p.pos.x > 5e4) placerPieton(p); p.cibT = 0; }); }
   async function quitter() { if (!salon) return; couper(); await sb.rpc("mc_quitter"); }
   async function brancher(r) {                          // canal privé : Supabase refuse les non-membres
@@ -4851,43 +4856,98 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   function recevoir(d) {                                // données reçues : toujours vérifiées
     if (!d || typeof d.id !== "string" || !Array.isArray(d.p) || d.p.length !== 4 || !d.p.every(Number.isFinite) || !Array.isArray(d.pol)) return;
     const k = TYPES_OK.includes(d.k) ? d.k : null, c = d.c >>> 0 & 0xffffff, ty = [0, 1, 2].includes(d.ty) ? d.ty : 0;
-    const pol = d.pol.slice(0, 5).filter(o => Array.isArray(o) && o.length === 3 && o.every(Number.isFinite));
+    const pol = d.pol.slice(0, 5).filter(o => Array.isArray(o) && (o.length === 3 || o.length === 5) && o.every(Number.isFinite));
     let q = pairs.get(d.id);
     if (!q) { if (pairs.size >= M.max - 1) return; q = { h: creerHumain(0x00c2a8), v: null, sig: "", pol: [] }; pairs.set(d.id, q); message(String(d.n).slice(0, 16) + " est là"); }
     q.d = { p: d.p, cache: !!d.cache, pol }; q.n = String(d.n || "?").slice(0, 16);
-    if (salon && !salon.hote) { if (HZ.includes(d.hz)) hzHote = d.hz; if (d.m) monde(d.m); }
+    if (salon && !salon.hote) { if (d.m) monde(d.m); }
     else if (TRAFIC[d.ti] && q.ti !== d.ti) { q.ti = d.ti; const v = TRAFIC[d.ti]; if (v.ia) placer(v); }
     const sig = k ? k + c + ty : "";
     if (sig !== q.sig) { if (q.v) scene.remove(q.v.mesh); q.v = k ? engin(k, c, ty) : null; q.sig = sig; if (q.v) q.v.pos.set(d.p[0], d.p[1], d.p[2]); }
     while (q.pol.length < pol.length) q.pol.push(engin("police", 0x1b1f2a));
     while (q.pol.length > pol.length) scene.remove(q.pol.pop().mesh);
+    details(q, d);
   }
+  const nums = (e, n) => Array.isArray(e) && e.length === n && e.every(Number.isFinite);
+  function etiquette(nom) {
+    const c = document.createElement("canvas"); c.width = 256; c.height = 48; const g = c.getContext("2d");
+    g.font = "bold 30px sans-serif"; g.textAlign = "center"; g.lineWidth = 5; g.strokeText(nom, 128, 34); g.fillStyle = "#00ffcc"; g.fillText(nom, 128, 34);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c) })); sp.scale.set(5, 0.95, 1); scene.add(sp); return sp;
+  }
+  function garee(e) {
+    if (String(e[0]).startsWith("rem_")) { const t = e[0].slice(4); if (!Object.hasOwn(REM, t)) return null; const r = creerRemorque(); typerRemorque(r, t); return r; }
+    return TYPES_OK.includes(e[0]) ? engin(e[0], e[1] >>> 0 & 0xffffff, [0, 1, 2].includes(e[2]) ? e[2] : 0) : null;
+  }
+  function details(q, d) {                              // skin, arme, tirs, véhicules garés, policiers à pied, décor
+    q.nom ||= etiquette(q.n);
+    if (nums(d.sk, 5) && String(d.sk) !== q.sk) { q.sk = String(d.sk); const [peau, coupe, cheveux, haut, bas] = d.sk; window.skin.mettre(q.h, { peau, coupe, cheveux, haut, bas }); }
+    q.h.u.tenu = q.h.u.arme.visible = !!d.ar;
+    for (const e of (Array.isArray(d.tr) ? d.tr : []).slice(0, 10)) if (nums(e, 4)) {
+      const m = boite(scene, 0.12, 0.12, 1.6, 0xfff200, e[0], e[1], e[2]); m.rotation.y = e[3]; traits.push({ m, a: e[3], vie: 0.6 }); son.tirPolice({ x: e[0], z: e[2] });
+    }
+    const g = (Array.isArray(d.g) ? d.g : []).slice(0, 12).filter(e => Array.isArray(e) && e.length === 7 && e.slice(1).every(Number.isFinite)), sig = String(g.map(e => e.slice(0, 3)));
+    if (sig !== q.gs) { (q.g || []).forEach(o => o && scene.remove(o.mesh)); q.g = g.map(garee); q.gs = sig; }
+    g.forEach((e, i) => { const o = q.g[i]; if (o) { o.mesh.position.set(e[3], e[4], e[5]); o.mesh.rotation.y = e[6]; } });
+    const ag = q.d.pol.filter(o => o.length === 5); q.ag ||= [];
+    while (q.ag.length < ag.length) { const h = creerHumain(0x1d3fa8); h.u.tenu = h.u.arme.visible = true; q.ag.push(h); }
+    while (q.ag.length > ag.length) scene.remove(q.ag.pop());
+    ag.forEach((o, i) => { q.ag[i].rotation.y = Math.atan2(o[3] - q.ag[i].position.x, o[4] - q.ag[i].position.z); q.ag[i].position.set(o[3], 0, o[4]); });
+    for (const i of (Array.isArray(d.x) ? d.x : []).slice(0, 30)) { const it = decors[i]; if (it && !it.mort) { distant = true; casser(it, { angle: 0, vitesse: 9 }); distant = false; } }
+  }
+  function partage(d) {
+    const r = x => Math.round(x * 10) / 10, S = window.skin.S, p = joueur.pos;
+    d.sk = [S.peau, S.coupe, S.cheveux, S.haut, S.bas]; d.ar = !CONFIG.armes[arme].melee; d.tr = tirs.splice(0, 10); tirs.length = 0;
+    d.g = [...voitures.filter(v => !v.ia && !v.pnj && !v.police && !v.epave && v !== joueur.voiture && (v.slot !== undefined || v === maVoiture || v.achat) && dist(v.pos, p) < 160).slice(0, 8)
+        .map(v => [v.moto ? "moto" : v.yacht ? "yacht" : v.bateau ? "bateau" : v.vol || window.spDe(v) || "voiture", v.corps.material.color.getHex(), v.type || 0, r(v.pos.x), r(v.pos.y), r(v.pos.z), r(v.angle)]),
+      ...remorques.filter(o => dist(o.pos, p) < 160).slice(0, 4).map(o => ["rem_" + (o.t || (o.meuble ? "meuble" : "bateau")), 0, 0, r(o.pos.x), r(o.pos.y), r(o.pos.z), r(o.angle)])];
+    d.x = mortsDecor.filter(it => it.mien).map(it => decors.indexOf(it)).slice(0, 30);
+  }
+  const casser0 = casser; casser = function (it, v) { it.mien = !distant; casser0(it, v); };
+  const tirer0 = tirer; tirer = function (x, y, z, a, deg, police, ...r) { if (!police && canal) tirs.push([x, y, z, a].map(n => Math.round(n * 10) / 10)); return tirer0(x, y, z, a, deg, police, ...r); };
+  const admin0 = admin; admin = function () {
+    if (!estAdmin) return message("Réservé aux administrateurs");
+    const ou = ouvrir;
+    ouvrir = function (titre, liste, roue, retour) {
+      ouvrir = ou;
+      liste.push(["Réseau multi (tous les joueurs)"], ["📡 Envois par seconde : " + hz, async () => {
+        const n = Number((prompt("Envois par seconde (0.1 à 10, au-delà de 6 à 4 joueurs Supabase peut couper)", hz) || "").replace(",", "."));
+        if (n >= 0.1 && n <= 10 && (await rpc("mc_fixer_hz", { p_hz: n })) !== null) { await profil(); message("Cadence : " + hz + "/s"); }
+        admin();
+      }]);
+      ou(titre, liste, roue, retour);
+    };
+    admin0();
+  };
+  const ouA = ouvrir; ouvrir = function (titre, liste, ...r) { return ouA(titre, estAdmin ? liste : liste.map(e => e.ligne ? { ligne: e.ligne.filter(x => x[0] !== "⚙ Admin") } : e), ...r); };
   function envoyer() {
     if (Object.keys(canal.presenceState()).length < 2) return;        // seul : aucun message
     const v = joueur.voiture, p = joueur.pos, r = x => Math.round(x * 10) / 10;
     const k = !v ? null : v.moto ? "moto" : v.yacht ? "yacht" : v.bateau ? "bateau" : v.vol || window.spDe(v) || "voiture";
-    const d = { id: user.id, n: pseudo(), cache: !!dedans || cache, k, c: v?.teinte.getHex(), ty: v?.type || 0,
+    const d = { id: user.id, n: pseudo(), cache: !!dedans || cache, k, c: v?.corps.material.color.getHex(), ty: v?.type || 0,
       p: [r(p.x), r(p.y), r(p.z), r(v ? v.angle : mesh.rotation.y)],
-      pol: chaleur >= 1 ? voitures.filter(o => o.police && !o.vol && !o.epave && dist(o.pos, p) < 120).sort((a, b) => dist(a.pos, p) - dist(b.pos, p)).slice(0, 5).map(o => [r(o.pos.x), r(o.pos.z), r(o.angle)]) : [] };
-    d.ti = TRAFIC.indexOf(v);
-    if (salon.hote) { d.hz = hz; if (!pause && !dedans && !document.hidden) d.m = paquet(); }
+      pol: chaleur >= 1 ? voitures.filter(o => o.police && !o.vol && !o.epave && dist(o.pos, p) < 120).sort((a, b) => dist(a.pos, p) - dist(b.pos, p)).slice(0, 5).map(o => [r(o.pos.x), r(o.pos.z), r(o.angle), ...(o.agent ? [r(o.agent.pos.x), r(o.agent.pos.z)] : [])]) : [] };
+    d.ti = TRAFIC.indexOf(v); partage(d);
+    if (salon.hote) { if (!pause && !dedans && !document.hidden) d.m = paquet(); }
     const s = JSON.stringify(d); if (s === dernier && performance.now() - envoiT < 3000) return;   // immobile : 1 envoi / 3 s
     dernier = s; envoiT = performance.now(); canal.send({ type: "broadcast", event: "s", payload: d });
   }
   async function boucleReseau() {
     setTimeout(boucleReseau, 1000 / cadence()); if (!canal) return; envoyer();
-    if (performance.now() - pingT > 60000) { pingT = performance.now(); const { data } = await sb.rpc("mc_ping"); if (data === false) { couper(); message("Tu n'es plus dans la partie"); } }
+    if (performance.now() - pingT > 60000) { pingT = performance.now(); await profil(); const { data } = await sb.rpc("mc_ping"); if (data === false) { couper(); message("Tu n'es plus dans la partie"); } }
   }
   boucleReseau();
   const gc = gererCiel;
   gererCiel = function (dt) {
     gc(dt);
+    for (let i = traits.length - 1; i >= 0; i--) { const b = traits[i]; b.m.position.x += Math.sin(b.a) * 95 * dt; b.m.position.z += Math.cos(b.a) * 95 * dt; if ((b.vie -= dt) <= 0) { scene.remove(b.m); traits.splice(i, 1); } }
     const f = Math.min(1, 2.5 * cadence() * dt);
     const glisser = (o, x, y, z, a) => { o.position.x += (x - o.position.x) * f; o.position.y += (y - o.position.y) * f; o.position.z += (z - o.position.z) * f; o.rotation.y += ecartAngle(a, o.rotation.y) * f; };
     for (const q of pairs.values()) {
       const d = q.d, [x, y, z, a] = d.p;
       q.h.visible = !d.cache && !q.v; glisser(q.h, x, y, z, a); animer(q.h, dt);
       if (q.v) { q.v.mesh.visible = !d.cache; glisser(q.v.mesh, x, y, z, a); }
+      if (q.nom) { q.nom.visible = !d.cache; q.nom.position.copy((q.v ? q.v.mesh : q.h).position); q.nom.position.y += q.v ? 4 : 3.2; }
+      if (q.v) q.h.u.tenu = false;
       q.pol.forEach((o, i) => d.pol[i] && glisser(o.mesh, d.pol[i][0], 0, d.pol[i][1], d.pol[i][2]));
     }
   };
@@ -4903,7 +4963,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
       b.push(["✖ " + a.pseudo + (a.etat === "envoye" ? " (en attente)" : ""), () => { if (confirm("Retirer " + a.pseudo + " ?")) agir("mc_ami_retirer", { p_uid: a.uid })(); }]);
       L.push({ ligne: b });
     }
-    const moi = await rpc("mc_moi"); if (moi) L.unshift(["Ton pseudo : " + moi]);
+    const { data: moi } = await sb.rpc("mc_moi"); if (moi) L.unshift(["Ton pseudo : " + moi]);
     ouvrir("🤝 Amis", L, false, menu);
   }
   function menu() {
@@ -4918,13 +4978,11 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
         if (salon.hote) L.push(["🔑 Changer le code (exclut tout le monde)", heberger]);
         L.push(["Quitter la partie", async () => { if (salon.hote) await canal.send({ type: "broadcast", event: "fin", payload: {} }); await quitter(); menu(); }]);
       }
-      L.push(["Se déconnecter", async () => { await quitter(); await sb.auth.signOut(); user = null; menu(); }]);
+      L.push(["Se déconnecter", async () => { await quitter(); await sb.auth.signOut(); user = null; estAdmin = false; menu(); }]);
     }
-    if (!salon || salon.hote) L.push(["⏱ Envois par seconde (" + Math.round(35 / hz) + " h/mois à 4, " + Math.round(139 / hz) + " h à 2)"],
-      { ligne: HZ.map(h => [(h === hz ? "✔ " : "") + h, () => { hz = h; try { localStorage.setItem("minicity_hz", h); } catch (_) {} menu(); }]) });
     ouvrir("👥 Multijoueur", L, false, menuPrincipal);
   }
-  client()?.auth.getSession().then(r => user = r.data.session?.user || null);
+  client()?.auth.getSession().then(r => { user = r.data.session?.user || null; profil(); });
   const b = document.createElement("button"); b.className = "mini"; b.textContent = "👥 MULTI"; b.style.cssText = "left:12px;top:150px"; b.onclick = menu; document.body.append(b);
 }
 
