@@ -5097,17 +5097,19 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     if (!user) return menu();
     const { data: l, error } = await sb.rpc("mc_social"); if (error) return alert("Lance social.sql dans Supabase");
     const { data: moi } = await sb.rpc("mc_moi");
+    const { data: st } = await sb.rpc("mc_statuts");
     const agir = (f, a) => async () => { const r = await rpc(f, a); if (typeof r === "string") alert(r); amis(); };
     const occupe = () => salon && (alert("Quitte d'abord ta partie actuelle"), true);
     const entrer2 = (jeu, id, code) => jeu === "serveur" ? entrerServeur(id, code) : rejoindre(id, code);
     const L = [["Ton pseudo : " + (moi || pseudo())], ["➕ Ajouter un ami", async () => { const [n] = await saisir("Ajouter un ami", [["Pseudo exact"]]); agir("mc_ami_ajouter", { p_pseudo: n })(); }]];
     for (const a of l) {
-      L.push([(a.id ? "🟢 " : "⚪ ") + a.pseudo + (a.etat === "recu" ? " veut être ton ami" : a.etat === "envoye" ? " (demande envoyée)" : a.invite ? " t'invite !" : a.id ? " joue en ligne" : "")]);
+      const e = (st || []).find(x => x.uid === a.uid) || { statut: "off" }, P = { solo: ["🔵", "partie perso"], multi: ["🟢", "en ligne : " + e.nom], veille: ["🟠", "en veille"], menu: ["🟣", "dans un menu"], off: ["⚪", "hors ligne"] }[e.statut] || ["⚪", ""];
+      L.push([P[0] + " " + a.pseudo + (a.etat === "recu" ? " veut être ton ami" : a.etat === "envoye" ? " (demande envoyée)" : a.invite ? " t'invite !" : " · " + P[1])]);
       const b = [];
       if (a.etat === "recu") b.push(["✔ Accepter", agir("mc_ami_accepter", { p_uid: a.uid })]);
       if (a.etat === "ami") {
         if (a.invite) b.push(["✅ Rejoindre", async () => { if (occupe()) return; const r = await rpc("mc_invite_accepter", { p_de: a.uid }); if (r) entrer2(r.jeu, r.id, null); else alert("Invitation expirée"); }]);
-        else if (a.id && a.id !== salon?.id) b.push(["🙋 Demander à rejoindre", async () => { if (occupe()) return; const [code] = await saisir("Code de " + a.pseudo, [["Code"]]); entrer2(a.jeu, a.id, code); }]);
+        else if (a.id && a.id !== salon?.id) b.push(["🙋 Demander à rejoindre", async () => { if (occupe()) return; const r = await rpc("mc_demander", { p_uid: a.uid }); if (r) alert(r); }], ["🔑 Avec le code", async () => { if (occupe()) return; const [code] = await saisir("Code de " + a.pseudo, [["Code"]]); entrer2(a.jeu, a.id, code); }]);
         if (salon && a.id !== salon.id) b.push(["📨 Inviter", agir("mc_inviter", { p_uid: a.uid })]);
       }
       b.push(["✖", () => { if (confirm("Retirer " + a.pseudo + " ?")) agir("mc_ami_retirer", { p_uid: a.uid })(); }]);
@@ -5358,39 +5360,93 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     d.style.cssText = "position:fixed;left:50%;top:90px;transform:translateX(-50%);max-width:80vw;padding:10px 18px;border-radius:14px;background:#1769aa;border:2px solid #fff;font-weight:700;z-index:12;pointer-events:none;box-shadow:0 4px 12px #000a";
     document.body.append(d); ton("interface", 900, .12, "triangle", .2, 1300); setTimeout(() => d.remove(), 4000);
   }
-  // ---- Échanges : offre, contre-partie, confirmation ----
-  let troc = null;
-  const envoi = (a, etape, lot) => canal?.send({ type: "broadcast", event: "tr", payload: { a, de: user.id, etape, lot } });
+  // ---- Cartes de notification (demandes) ----
+  const vuesC = new Set();
+  function carteN(cle, texte, boutons) {
+    if (vuesC.has(cle)) return; vuesC.add(cle);
+    const d = document.createElement("div"); d.style.cssText = "position:fixed;right:10px;top:" + (100 + document.querySelectorAll(".notif").length * 90) + "px;max-width:80vw;padding:10px;border-radius:12px;background:#24385a;border:2px solid #fff;font-weight:700;z-index:13"; d.className = "notif";
+    d.textContent = texte; const l = document.createElement("div"); l.style.cssText = "display:flex;gap:6px;margin-top:6px"; d.append(l);
+    const fin = () => { d.remove(); vuesC.delete(cle); };
+    for (const [t, f] of boutons) { const x = document.createElement("button"); x.className = "mini"; x.style.position = "static"; x.textContent = t; x.onclick = () => { fin(); f(); }; l.append(x); }
+    document.body.append(d); ton("interface", 700, .15, "triangle", .2, 1100); setTimeout(fin, 30000);
+  }
+  // ---- Échanges : demande, fenêtre partagée, double accord, chrono de 5 s ----
+  let tr = null;
+  const fen = document.createElement("div"); fen.style.cssText = "position:fixed;inset:8% 4%;display:none;flex-direction:column;gap:8px;overflow:auto;padding:12px;border-radius:14px;background:#0b1526f2;border:2px solid #fff;z-index:11"; document.body.append(fen);
+  const envoi = (a, etape, plus) => canal?.send({ type: "broadcast", event: "tr", payload: { a, de: user.id, etape, ...plus } });
   const slot = () => parking.findIndex((p, i) => !p && i < 3);
-  const propre = l => ({ m: Math.max(0, Math.min(1e9, Math.trunc(+l?.m || 0))), o: window.ITEMS.includes(l?.o) ? l.o : null,
+  const propre = l => ({ m: Math.max(0, Math.min(1e9, Math.trunc(+l?.m || 0))), o: (Array.isArray(l?.o) ? l.o : []).filter(k => window.ITEMS.includes(k)).slice(0, 5),
     v: l?.v ? { sp: window.MODELES[l.v.sp] ? l.v.sp : undefined, c: l.v.c >>> 0 & 0xffffff, t: [0, 1, 2].includes(l.v.t) ? l.v.t : 0, pv: Math.max(1, Math.min(CONFIG.pvVoiture, +l.v.pv || 1)),
       mods: Object.fromEntries(CONFIG.garage.ameliorations.map(a => [a.cle, Math.max(0, Math.min(10, Math.trunc(+l.v.mods?.[a.cle] || 0)))])) } : null });
-  const nomLot = l => [l.m ? l.m + " $" : "", l.o ? window.ITEMS_L.find(i => i.k === l.o).nom : "", l.v ? decrire(l.v) : ""].filter(Boolean).join(" + ") || "rien";
-  const possible = (donne, recu) => argent >= donne.m && (!donne.o || window.OBJ[donne.o] > 0) && (!donne.v || (parking[donne.i] === donne.ref && !donne.ref.sortie))
-    && (!recu.o || window.place(recu.o)) && (!recu.v || slot() >= 0 || !!donne.v);
-  function appliquerTroc(donne, recu) {
-    argent += recu.m - donne.m; if (donne.o) window.OBJ[donne.o]--; if (donne.v) parking[donne.i] = null;
-    if (recu.o) window.OBJ[recu.o] = (window.OBJ[recu.o] || 0) + 1; if (recu.v) parking[slot()] = recu.v;
-    hud(); sauver(); message("💱 Échange terminé : reçu " + nomLot(recu));
+  const nomObj = k => window.ITEMS_L.find(i => i.k === k).nom;
+  const nomLot = l => [l.m ? l.m + " $" : "", ...l.o.map(nomObj), l.v ? "🚗 " + decrire(l.v) : ""].filter(Boolean).join(" + ") || "rien";
+  const empreinte = () => JSON.stringify(tr.chef ? [propre(tr.moi), tr.lui] : [tr.lui, propre(tr.moi)]);
+  const possible = () => argent >= tr.moi.m && tr.moi.o.every(k => (window.OBJ[k] || 0) >= tr.moi.o.filter(x => x === k).length)
+    && (!tr.moi.v || (parking[tr.moi.i] === tr.moi.ref && !tr.moi.ref.sortie)) && tr.lui.o.every(k => window.place(k)) && (!tr.lui.v || slot() >= 0 || !!tr.moi.v);
+  function fermerT(dire) { if (!tr) return; if (dire) envoi(tr.avec, "stop"); clearInterval(tr.h); tr = null; fen.style.display = "none"; }
+  function appliquerTroc() {
+    const { moi, lui } = tr; argent += lui.m - moi.m; moi.o.forEach(k => window.OBJ[k]--); lui.o.forEach(k => window.OBJ[k] = (window.OBJ[k] || 0) + 1);
+    if (moi.v) parking[moi.i] = null; if (lui.v) parking[slot()] = lui.v;
+    fermerT(false); hud(); sauver(); message("💱 Échange terminé : reçu " + nomLot(lui));
   }
-  function composer(titre, valider, lot = { m: 0, o: null, v: null, i: -1 }) {
-    const L = [["Tu donnes : " + nomLot(lot)], ["💰 Argent", () => { lot.m = Math.max(0, Math.min(argent, Math.trunc(+prompt("Montant", lot.m) || 0))); composer(titre, valider, lot); }],
-      ["🎒 Un objet", () => ouvrir("Objet", window.ITEMS_L.filter(i => window.OBJ[i.k] > 0).map(i => [i.nom, () => { lot.o = i.k; composer(titre, valider, lot); }]), false, () => composer(titre, valider, lot))],
-      ["🚗 Une voiture du garage", () => ouvrir("Voiture (rentrée au garage)", parking.map((p, i) => p && !p.sortie && i < 3 ? [decrire(p), () => { lot.v = { ...p }; lot.i = i; lot.ref = p; composer(titre, valider, lot); }] : null).filter(Boolean), false, () => composer(titre, valider, lot))],
-      ["✔ Proposer", () => { fermer(); valider(lot); }]];
-    ouvrir(titre, L);
+  function annulerAccord() { tr.okMoi = tr.okLui = false; clearInterval(tr.h); tr.h = null; }
+  function change() { annulerAccord(); envoi(tr.avec, "lot", { lot: { ...tr.moi, ref: null } }); voir(); }
+  function chrono() {                                   // les deux ont accepté
+    if (!tr || !tr.okMoi || !tr.okLui || tr.h) return voir();
+    tr.reste = 5; tr.h = setInterval(() => {
+      if (--tr.reste > 0) return voir();
+      clearInterval(tr.h); if (!tr.chef) return voir();
+      if (possible()) envoi(tr.avec, "go", { e: empreinte() }); else { message("Échange impossible (place ou solde)"); annulerAccord(); envoi(tr.avec, "lot", { lot: { ...tr.moi, ref: null } }); voir(); }
+    }, 1000); voir();
   }
+  function voir() {
+    if (!tr) return; fen.textContent = ""; fen.style.display = "flex"; const m = tr.moi;
+    const el2 = (tag, txt, par = fen) => { const x = document.createElement(tag); if (txt !== undefined) x.textContent = txt; par.append(x); return x; };
+    const choix2 = (titre, liste, f) => { const x = el2("select"); x.style.padding = "10px"; el2("option", titre, x); liste.forEach(([t], i) => el2("option", t, x).value = i); x.onchange = () => { if (x.value !== "") { f(liste[x.value][1]); change(); } }; };
+    el2("h3", "💱 Échange avec " + tr.nom);
+    el2("div", "Tu donnes : " + nomLot(propre(m)) + (tr.okMoi ? " ✅" : "")); el2("div", "Tu reçois : " + nomLot(tr.lui) + (tr.okLui ? " ✅" : ""));
+    const sous = el2("input"); sous.type = "number"; sous.placeholder = "Argent à donner"; sous.value = m.m || ""; sous.style.cssText = "padding:10px;user-select:text"; sous.onchange = () => { m.m = Math.max(0, Math.min(argent, Math.trunc(+sous.value || 0))); change(); };
+    choix2("➕ Objet du sac", window.ITEMS_L.filter(i => (window.OBJ[i.k] || 0) > m.o.filter(k => k === i.k).length).map(i => [i.nom, i.k]), k => { if (m.o.length < 5) m.o.push(k); });
+    choix2("🚗 Voiture du garage", parking.map((p, i) => p && !p.sortie && i < 3 ? [decrire(p), i] : null).filter(Boolean), i => { m.i = i; m.ref = parking[i]; m.v = { ...parking[i] }; });
+    const bt = (t, f, c) => { const x = el2("button", t); x.style.cssText = "padding:12px;border-radius:10px;border:2px solid #fff;color:#fff;font-weight:700;background:" + c; x.onclick = f; };
+    bt("↺ Tout retirer", () => { Object.assign(m, { m: 0, o: [], v: null }); change(); }, "#24385a");
+    if (tr.h) el2("h2", "⏱ Échange dans " + Math.max(0, tr.reste) + " s");
+    bt(tr.okMoi ? "Retirer mon accord" : "✔ Accepter", () => { tr.okMoi = !tr.okMoi; if (!tr.okMoi) { clearInterval(tr.h); tr.h = null; } envoi(tr.avec, "accord", { ok: tr.okMoi, e: empreinte() }); chrono(); }, "#2bb34a");
+    bt("✖ Annuler l'échange", () => fermerT(true), "#d9304a");
+  }
+  const ouvrirT = (avec, chef) => { fermer(); tr = { avec, chef, nom: pairs.get(avec).n, moi: { m: 0, o: [], v: null }, lui: propre(), okMoi: false, okLui: false }; voir(); };
+  let demandeA = null;
   function echanges() {
-    ouvrir("💱 Échanger avec", [...pairs].map(([id, q]) => [q.n, () => composer("Offre à " + q.n, lot => { troc = { avec: id, moi: lot }; envoi(id, "offre", { ...lot, ref: null }); message("Offre envoyée"); })]), false, menu);
+    ouvrir("💱 Demander un échange à", [...pairs].map(([id, q]) => [q.n, () => { demandeA = id; envoi(id, "demande"); fermer(); message("Demande envoyée à " + q.n); }]), false, menu);
   }
   function echange(p) {
     if (!p || p.a !== user?.id || !pairs.has(p.de)) return;
-    const n = pairs.get(p.de).n, lui = propre(p.lot);
-    if (p.etape === "offre") { if (confirm(n + " propose : " + nomLot(lui) + ". Répondre ?")) composer("Ta contre-partie", lot => { troc = { avec: p.de, moi: lot, lui, b: true }; envoi(p.de, "retour", { ...lot, ref: null }); }); return; }
-    if (troc?.avec !== p.de) return;
-    if (p.etape === "retour") { troc.lui = lui; if (confirm("Tu donnes " + nomLot(troc.moi) + " et reçois " + nomLot(lui) + " ?") && possible(troc.moi, lui)) { troc.confirme = true; envoi(p.de, "ok"); } else troc = null; }
-    else if ((p.etape === "ok" ? troc.b : troc.confirme) && troc.lui && possible(troc.moi, troc.lui)) { appliquerTroc(troc.moi, troc.lui); if (p.etape === "ok") envoi(p.de, "fait"); troc = null; }
+    if (p.etape === "demande") return carteN("t" + p.de, "💱 " + pairs.get(p.de).n + " veut échanger", [["✔ Accepter", () => { if (tr || !pairs.has(p.de)) return; ouvrirT(p.de, false); envoi(p.de, "oui"); }], ["✖ Refuser", () => envoi(p.de, "stop")]]);
+    if (p.etape === "oui" && demandeA === p.de && !tr) { demandeA = null; return ouvrirT(p.de, true); }
+    if (p.etape === "stop" && !tr) return message("Échange refusé");
+    if (tr?.avec !== p.de) return;
+    if (p.etape === "stop") { fermerT(false); message("Échange annulé"); }
+    else if (p.etape === "lot") { tr.lui = propre(p.lot); annulerAccord(); voir(); }
+    else if (p.etape === "accord") { tr.okLui = !!p.ok && p.e === empreinte(); if (!tr.okLui) { clearInterval(tr.h); tr.h = null; } chrono(); }
+    else if (p.etape === "go" && !tr.chef && tr.okMoi && tr.okLui && p.e === empreinte() && tr.reste <= 2) { if (possible()) { envoi(p.de, "fait"); appliquerTroc(); } else fermerT(true); }
+    else if (p.etape === "fait" && tr.chef && tr.okMoi && tr.okLui && tr.reste <= 0) appliquerTroc();
   }
+  // ---- Mon état pour mes amis, et demandes pour rejoindre ----
+  const monEtat = () => Date.now() - actif > 300000 ? "veille" : !lancement ? "menu" : salon ? "multi" : pause ? "menu" : "solo";
+  let dernierE = "", tEtat = 0;
+  setInterval(async () => {
+    if (!user) return; const e = monEtat();
+    if (e !== dernierE || Date.now() - tEtat > 45000) { dernierE = e; tEtat = Date.now(); await sb.rpc("mc_etat", { p_etat: e }); }
+    if (e === "veille" || document.hidden) return;
+    const { data: dem } = await sb.rpc("mc_demandes_recues");
+    for (const d of dem || []) carteN("d" + d.uid, "🙋 " + d.pseudo + " veut rejoindre", [["✔ Accepter", () => rpc("mc_repondre", { p_de: d.uid, p_ok: true })], ["✖ Refuser", () => rpc("mc_repondre", { p_de: d.uid, p_ok: false })]]);
+    const { data: oks } = await sb.rpc("mc_demandes_ok");
+    for (const d of oks || []) carteN("o" + d.uid, "✅ " + d.pseudo + " a accepté ta demande", [["▶ Rejoindre", async () => {
+      if (salon) return alert("Quitte d'abord ta partie actuelle");
+      const r = await rpc("mc_invite_accepter", { p_de: d.uid }); if (!r) return alert("Demande expirée");
+      if (!lancement) { el("start").style.display = "none"; lancement = true; }
+      r.jeu === "serveur" ? entrerServeur(r.id, null) : rejoindre(r.id, null); }]]);
+  }, 10000);
   const b = document.createElement("button"); b.className = "mini"; b.textContent = "👥 MULTI"; b.style.cssText = "left:12px;top:150px"; b.onclick = menu; document.body.append(b);
 }
 
