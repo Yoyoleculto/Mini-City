@@ -1158,7 +1158,7 @@ function afficherParties() {                           // liste sur l'écran d'a
 function appliquer(d) {
   argent = d.argent; arme = d.arme;
   if (Array.isArray(d.parking)) d.parking.slice(0, 8).forEach((p, i) => parking[i] = p);
-  saisies = d.saisies || null; if (typeof d.heure === "number") heure = d.heure;
+  saisies = null; if (typeof d.heure === "number") heure = d.heure;
   d.possede.forEach((v, i) => possede[i] = v); d.mun.forEach((v, i) => mun[i] = v);
   d.maisons.forEach((v, i) => { if (maisons[i]) maisons[i].achetee = v; });
   const chez = maisons.find(m => m.achetee);
@@ -1547,13 +1547,11 @@ function arreter(mort) {
   const amende = Math.floor(argent * CONFIG.amende); argent -= amende;
   const prises = possede.some((p, i) => i && p);
   if (prises) {
-    saisies ||= { possede: possede.map(() => false), mun: mun.map(() => 0) };
-    possede.forEach((p, i) => { if (i && p) saisies.possede[i] = true; }); mun.forEach((m, i) => saisies.mun[i] += m);
     possede.fill(false); possede[0] = true; mun.fill(0); arme = 0;
   }
   quitterCachette(); chaleur = 0; calme = CONFIG.delaiOubli + 1;
   if (mort) joueur.pos.set(rue(N/2 | 0) + 7, 0, rue(N/2 | 0) + 7); else joueur.pos.set(commissariat.x, 0, commissariat.z);
-  hud(); message((mort ? "RESPAWN : -" : "ARRÊTÉ : -") + "" + amende + " $" + (prises ? ", armes saisies" : ""));
+  hud(); message((mort ? "RESPAWN : -" : "ARRÊTÉ : -") + "" + amende + " $" + (prises ? ", armes confisquées" : ""));
 }
 function policeVoit() {                                // un policier (à pied, en voiture ou en vol) te voit-il ?
   if (dedans || cache) return false;
@@ -3291,6 +3289,7 @@ let argOuv = null;                                    // argent à l'ouverture d
   window.skin = { S: SKIN, mettre: appliquerSkin };
   appliquerSkin();
   const menuSkin = () => {
+    if (window.garde) return window.garde();
     const G = CONFIG.garage.couleurs.map(c => c[1]), peaux = [0xffdbac, 0xf1c29b, 0xe0ac69, 0xc68642, 0x8d5524, 0x5c3a21], cheveux = [0x1b1b1b, 0x4a2c17, 0xb5651d, 0xe6c27a, 0xd1495b, 0x2a6fd6, 0xf4f4f4];
     const rang = (cle, l) => ({ ligne: l.map(c => [SKIN[cle] === c ? "✔" : "●", () => { SKIN[cle] = c; appliquerSkin(); menuSkin(); }, false, "background:" + hex(c) + ";color:" + (clair(c) ? "#000" : "#fff") + ";min-width:50px"]) });
     ouvrir("👕 Armoire", [["Coiffure"], { ligne: COUPES.map((n, i) => [(SKIN.coupe === i ? "✔ " : "") + n, () => { SKIN.coupe = i; appliquerSkin(); menuSkin(); }]) },
@@ -4063,9 +4062,10 @@ CONFIG.gainsMissions.ambulance = 650;
   function menuShop(S) {
     ouvrir("🛒 " + S.nom + " · " + argent + " $", S.items.map(k => { const it = item(k);
       return [it.nom + " (" + it.desc + ") : " + it.prix + " $" + (OBJ[k] ? "  [×" + OBJ[k] + "]" : ""),
-        () => { argent -= it.prix; OBJ[k] = (OBJ[k] || 0) + 1; hud(); menuShop(S); }, argent < it.prix]; }));
+        () => { if (!window.place(k)) return; argent -= it.prix; OBJ[k] = (OBJ[k] || 0) + 1; hud(); menuShop(S); }, argent < it.prix]; }));
   }
   function menuSac() {
+    if (window.sac) return window.sac();
     const l = ITEMS.filter(i => OBJ[i.k] > 0).map(i => [i.nom + " ×" + OBJ[i.k] + " : " + i.desc, () => { if (i.use()) { OBJ[i.k]--; hud(); } menuSac(); }]);
     ouvrir("🎒 Sac", l.length ? l : [["Vide : achète des objets dans les commerces (plage ouest)"]], false, menuPrincipal);
   }
@@ -5184,7 +5184,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   function recu({ type, val }) {
     if (type === "argent") argent = Math.max(0, argent + (Math.trunc(+val) || 0));
     else if (type === "arme" && CONFIG.armes[+val]) { possede[+val] = true; mun[+val] += CONFIG.armes[+val].lot || 0; }
-    else if (type === "objet" && window.ITEMS.includes(val)) window.OBJ[val] = (window.OBJ[val] || 0) + 1;
+    else if (type === "objet" && window.ITEMS.includes(val) && window.place(val)) window.OBJ[val] = (window.OBJ[val] || 0) + 1;
     else if (type === "veh" && TYPES_OK.includes(val)) { const v = engin(val, 0x1d6fe0, 0); v.ia = v.police = false; v.mien = true; v.pos.set(joueur.pos.x + Math.sin(camYaw) * 8, 0, joueur.pos.z + Math.cos(camYaw) * 8); voitures.push(v); }
     else return;
     hud(); message("🎁 Reçu : " + type + " " + val);
@@ -5336,7 +5336,10 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
 {
   let coffre = 0, annonces = [];
   // armes : réutilise les modèles en main
-  [1, 2, 2, 2, 3].forEach((k, n) => { const g = mesh.u.modeles[k].clone(); mesh.u.bras[0].add(g); mesh.u.modeles[4 + n] = g; });
+  [[[.18,.55,.2,0x8a8f98,0,-.25,0],[.14,.22,.14,0x5c3a21,0,0,-.15]], [[.16,.55,.2,0x222222,0,-.25,0],[.1,.4,.1,0x111111,0,-.2,-.25]],
+    [[.16,1.3,.2,0x4a5a32,0,-.55,0],[.12,.45,.14,0x222222,0,-.25,-.25],[.14,.35,.18,0x6b4426,0,.2,-.05]], [[.12,1.8,.14,0x1b1f24,0,-.8,0],[.16,.5,.16,0x111111,0,-.45,.18],[.16,.5,.2,0x6b4426,0,.15,-.05]],
+    [[.28,1.1,.26,0x333945,0,-.5,0],[.34,.3,.3,0xc0392b,0,-.5,0],[.18,.45,.2,0x6b4426,0,.15,-.05]]].forEach((parts, n) => {
+    const g = new THREE.Group(); g.position.y = -0.95; g.visible = false; parts.forEach(([l,h,p,c,x,y,z]) => boite(g,l,h,p,c,x,y,z)); mesh.u.bras[0].add(g); mesh.u.modeles[4 + n] = g; });
   // banque : l'argent au coffre n'est pas touché par l'amende
   function menuBanque() {
     const op = (t, max, f) => [t, async () => { const n = Math.min(max, Math.max(0, Math.trunc(+prompt("Montant (max " + max + " $)", max) || 0))); if (n) { f(n); hud(); sauver(); } menuBanque(); }, max <= 0];
@@ -5375,16 +5378,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     ouvrir("💰 Ventes · " + argent + " $", L, false, menuGarage);
   }
   const mg = menuGarage; menuGarage = function () { mg(); const x = document.createElement("button"); x.textContent = "💰 Vendre mes voitures (" + annonces.length + ")"; x.onclick = menuVentes; el("pan").append(x); };
-  // centre commercial : 50 objets (soin, endurance ou collection)
-  const RAYONS = { "🍔 Restauration": [0, "Burger,Pizza,Sushi,Tacos,Glace,Croissant,Salade,Ramen,Donut,Crêpe"], "🥤 Boissons": [1, "Soda,Café,Thé glacé,Smoothie,Limonade,Chocolat chaud,Jus d'orange,Eau minérale,Milkshake,Cocktail de fruits"],
-    "📱 High-tech": [2, "Téléphone,Tablette,Casque audio,Console,Drone,Appareil photo,Montre connectée,Enceinte,Ordinateur portable,Télévision 4K"], "👟 Mode": [2, "Baskets,Lunettes de soleil,Casquette,Blouson en cuir,Sac à main,Parfum,Chapeau,Écharpe,Bottes,Chaîne en or"],
-    "🎁 Loisirs": [2, "Skateboard,Guitare,Ballon,Peluche géante,Maquette,Jeu de société,Livre,Planche de surf,Trottinette,Diamant"] };
-  const rayons = Object.entries(RAYONS).map(([nom, [t, l]], r) => [nom, l.split(",").map((n, i) => {
-    const it = { k: "c" + r + "_" + i, nom: n, prix: t === 2 ? (i + 1) * (i + 1) * 60 + r * 40 : 12 + i * 6, desc: t === 0 ? "+" + (15 + i * 5) + " PV" : t === 1 ? "endurance max" : "objet de collection",
-      use: () => { if (t === 2) { message("Objet de collection"); return false; } if (t) endurance = CONFIG.endurance; else joueur.pv = Math.min(CONFIG.vieJoueur, joueur.pv + 15 + i * 5); return true; } };
-    window.ITEMS_L.push(it); window.ITEMS.push(it.k); return it; })]);
-  const menuRayon = (nom, l) => ouvrir(nom + " · " + argent + " $", l.map(it => [it.nom + " : " + it.prix + " $" + (window.OBJ[it.k] ? " [×" + window.OBJ[it.k] + "]" : ""), () => { argent -= it.prix; window.OBJ[it.k] = (window.OBJ[it.k] || 0) + 1; hud(); menuRayon(nom, l); }, argent < it.prix]), false, menuCentre);
-  function menuCentre() { ouvrir("🏬 Centre commercial", rayons.map(([n, l]) => [n, () => menuRayon(n, l)])); }
+  function menuCentre() { window.entrerCentre(); }
   const CC = { x: rue(8) + P/2, z: rue(9) + P/2 + 14 };
   const cx2 = contexte; contexte = function () { const c = cx2(); return c || (!dedans && !joueur.voiture && dist(joueur.pos, CC) < 5 ? ["CENTRE CO", menuCentre] : null); };
   DEST.push(["🏬 Centre", CC]);
@@ -5395,6 +5389,119 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   };
   const dn = donnees; donnees = () => ({ ...dn(), coffre, annonces });
   const ap = appliquer; appliquer = function (d) { coffre = d.coffre || 0; annonces = (d.annonces || []).map(a => ({ ...a })); ap(d); };
+}
+
+// ============ PARTIE 12 : OBJETS EN MAIN, SAC, VÊTEMENTS, CENTRE COMMERCIAL ============
+{
+  const CATS = { food: ["🍔 Nourriture", 20], drink: ["🥤 Boissons", 20], soin: ["🩹 Soins", 10], objet: ["🎒 Objets", 10], vet: ["👕 Vêtements", 15] };
+  const L = window.ITEMS_L, info = k => L.find(i => i.k === k);
+  const catDe = k => info(k)?.cat || (k === "sandwich" ? "food" : k === "boisson" ? "drink" : ["pansement", "trousse", "complete"].includes(k) ? "soin" : "objet");
+  const nombre = c => c === "vet" ? sacV.length : Object.entries(window.OBJ).reduce((s, [k, n]) => s + (catDe(k) === c ? n : 0), 0);
+  window.place = k => { const c = catDe(k); if (nombre(c) < CATS[c][1]) return true; message("Sac plein : " + CATS[c][0]); return false; };
+  let main = null, mod = null, armeAv = arme, roule = 1, jum = false, musique = 0, sacV = [], garde = [], porte = {};
+  const notes = l => l.forEach((f, i) => ton("interface", f, 0.3, "triangle", 0.25, f, i * 0.22));
+  const lampe = new THREE.PointLight(0xfff4c8, 0, 25, 1.5); scene.add(lampe);
+  const soin = n => () => { joueur.pv = Math.min(CONFIG.vieJoueur, joueur.pv + n); return true; };
+  const ajoute = (k, nom, cat, prix, desc, forme, use) => { L.push({ k, nom, cat, prix, desc, forme, use }); window.ITEMS.push(k); };
+  [["Burger",0xc98a4b],["Pizza",0xffc300],["Sushi",0xff8a80],["Tacos",0xe9a23b],["Glace",0xffc0cb],["Croissant",0xd9a05b],["Salade",0x4caf50],["Ramen",0xf4d35e],["Donut",0xff5fa2],["Crêpe",0xe6c27a]]
+    .forEach(([n, c], i) => ajoute("f" + i, n, "food", 12 + i * 6, "+" + (15 + i * 5) + " PV", [[.35,.22,.35,c,0,0,.1]], soin(15 + i * 5)));
+  [["Soda",0xd62839],["Café",0x5c3a21],["Thé glacé",0xc98a4b],["Smoothie",0xff5fa2],["Limonade",0xffee55],["Eau",0x4dd8ff],["Milkshake",0xf4e1d2],["Jus d'orange",0xff9f1c]]
+    .forEach(([n, c], i) => ajoute("d" + i, n, "drink", 10 + i * 5, "endurance max", [[.2,.45,.2,c,0,0,.1],[.05,.25,.05,0xffffff,.04,.3,.1]], () => { endurance = CONFIG.endurance; epuise = false; return true; }));
+  const O = (k, n, prix, desc, forme, f) => ajoute(k, n, "objet", prix, desc, forme, () => { f(); return false; });
+  O("guitare", "🎸 Guitare", 400, "joue un air", [[.55,.6,.14,0xc1440e,0,-.1,.15],[.1,.9,.08,0x6b4426,0,.55,.15]], () => notes([330, 392, 440, 523, 440, 392, 330, 294].sort(() => Math.random() - .5)));
+  O("enceinte", "📻 Enceinte", 500, "musique on/off", [[.6,.35,.25,0x222222,0,0,.1],[.18,.18,.05,0x4dd8ff,-.15,0,.24],[.18,.18,.05,0x4dd8ff,.15,0,.24]], () => {
+    if (musique) { clearInterval(musique); musique = 0; } else musique = setInterval(() => { if (!pause) notes([262, 330, 392, 330]); }, 900); });
+  O("tel", "📱 Téléphone", 800, "fait venir ta voiture", [[.18,.35,.07,0x111111,0,0,.05],[.14,.28,.02,0x4dd8ff,0,0,.09]], () => {
+    const v = maVoiture; if (!v || v.epave || !voitures.includes(v) || dedans) return message("Aucune voiture disponible"); v.pos.set(joueur.pos.x + 4, 0, joueur.pos.z + 4); collision(v.pos, 2); message("🚗 Ta voiture est là"); });
+  O("photo", "📷 Appareil photo", 600, "télécharge une photo", [[.4,.28,.2,0x333945,0,0,.1],[.14,.14,.14,0x111111,0,0,.24]], () => {
+    renderer.render(scene, camera); const a = document.createElement("a"); a.href = renderer.domElement.toDataURL(); a.download = "minicity.png"; a.click(); ton("interface", 1400, .05); });
+  O("skate", "🛹 Skateboard", 350, "vitesse ×1,5 on/off", [[.9,.08,.3,0x8e44ad,0,0,.1]], () => { roule = roule === 1.5 ? 1 : 1.5; });
+  O("trott", "🛴 Trottinette", 900, "vitesse ×2 on/off", [[.08,.9,.08,0xb8bec8,0,.3,.1],[.5,.08,.08,0x222222,0,.75,.1]], () => { roule = roule === 2 ? 1 : 2; });
+  O("lampe", "🔦 Lampe torche", 150, "lumière on/off", [[.14,.14,.4,0x333945,0,0,.15],[.18,.18,.06,0xffee99,0,0,.38]], () => { lampe.intensity = lampe.intensity ? 0 : 2; });
+  O("jumelles", "🔭 Jumelles", 300, "zoom on/off", [[.14,.14,.35,0x111111,-.1,0,.15],[.14,.14,.35,0x111111,.1,0,.15]], () => { jum = !jum; });
+  O("para", "🪂 Parachute", 1200, "sauter d'un avion (garde-le dans le sac)", [[.5,.6,.25,0xff7b00,0,0,0]], () => message("Il s'ouvre tout seul quand tu sautes"));
+  ajoute("fusee", "🎆 Fusée", "objet", 80, "feu d'artifice", [[.14,.6,.14,0xd62839,0,.1,.1]], () => { for (let i = 0; i < 40; i++) fumee({ x: joueur.pos.x + hasard(-4, 4), y: joueur.pos.y + hasard(8, 18), z: joueur.pos.z + hasard(-4, 4) }, choix([0xff4d6d, 0xffd23f, 0x4dd8ff]), .6); son.boum(joueur.pos); return true; });
+  const FORMES = { sandwich: [[.4,.18,.3,0xd9a05b,0,0,.1]], boisson: [[.2,.45,.2,0x4dd8ff,0,0,.1]] };
+  function prendre(k) {
+    if (mod) mesh.u.bras[0].remove(mod); mod = null; main = k; armeAv = arme; if (!k) return;
+    mod = new THREE.Group(); mod.position.y = -0.95; (info(k).forme || FORMES[k] || [[.35,.35,.25,0xf4f4f4,0,0,.1],[.1,.25,.02,0xd62839,0,0,.24]]).forEach(([l,h,p,c,x,y,z]) => boite(mod,l,h,p,c,x,y,z)); mesh.u.bras[0].add(mod);
+    message("En main : " + info(k).nom + " · TIRER pour utiliser");
+  }
+  const tj = tirJoueur; tirJoueur = function () {
+    if (!main || joueur.voiture) return tj();
+    entree.tir = false; if (!(window.OBJ[main] > 0)) return prendre(null);
+    if (info(main).use()) { window.OBJ[main]--; hud(); if (!window.OBJ[main]) prendre(null); }
+  };
+  const bv = basculerVoiture; basculerVoiture = function () {
+    const v = joueur.voiture;
+    if (v?.vol && v.pos.y > 3 && window.OBJ.para > 0) { const y = v.pos.y; sortir(); joueur.pos.y = y; return; }
+    bv();
+  };
+  // vêtements : "h|couleur|nom" (haut), b (bas), c (chapeau), l (lunettes)
+  const extra = new THREE.Group(); mesh.add(extra);
+  function habille() {
+    const S = window.skin.S; S.haut = porte.h ?? 0xff7b00; S.bas = porte.b ?? 0x2b2d42; window.skin.mettre(); extra.clear();
+    if (porte.c !== undefined) { boite(extra, .65, .22, .65, porte.c, 0, 2.6, 0); boite(extra, .65, .06, .3, porte.c, 0, 2.5, .4); }
+    if (porte.l !== undefined) boite(extra, .5, .12, .05, porte.l, 0, 2.23, .3);
+  }
+  const VET = [["h","T-shirt",80],["b","Pantalon",100],["c","Casquette",60],["l","Lunettes",90]].flatMap(([t, n, prix]) => CONFIG.garage.couleurs.map(([cn, c]) => ({ v: t + "|" + c + "|" + n + " " + cn.toLowerCase(), prix })));
+  const lire = v => { const [t, c, nom] = v.split("|"); return { t, c: +c, nom }; };
+  function vetements() {
+    const chez = !!dedans && maisons.includes(dedans), l = [["Dans le sac : " + sacV.length + "/15"]];
+    sacV.forEach((v, i) => { const { t, c, nom } = lire(v), mis = porte[t] === c;
+      l.push({ ligne: [[(mis ? "✔ " : "") + nom, () => { if (mis) delete porte[t]; else porte[t] = c; habille(); vetements(); }], ...(chez ? [["🏠 Déposer", () => { garde.push(...sacV.splice(i, 1)); if (mis) delete porte[t]; habille(); sauver(); vetements(); }]] : [])] }); });
+    if (chez) { l.push(["Chez toi : " + garde.length]); garde.forEach((v, i) => l.push(["⬆ Reprendre " + lire(v).nom, () => { if (window.place("vet_") && sacV.length < 15) { sacV.push(...garde.splice(i, 1)); sauver(); } vetements(); }])); }
+    const S = window.skin.S, rang = (nom, liste, f) => l.push([nom], { ligne: liste.map(([t, val]) => [t, () => { f(val); window.skin.mettre(); habille(); vetements(); }]) });
+    rang("Coiffure", ["Chauve", "Courts", "Longs", "Crête"].map((n, i) => [n, i]), i => S.coupe = i);
+    rang("Cheveux", [["Noir", 0x1b1b1b], ["Brun", 0x4a2c17], ["Blond", 0xe6c27a], ["Roux", 0xb5651d], ["Bleu", 0x2a6fd6]], c => S.cheveux = c);
+    rang("Peau", [["1", 0xffdbac], ["2", 0xe0ac69], ["3", 0xc68642], ["4", 0x8d5524], ["5", 0x5c3a21]], c => S.peau = c);
+    ouvrir("👕 Vêtements", l, false, window.sac);
+  }
+  window.garde = vetements;
+  window.sac = () => ouvrir("🎒 Sac à dos", Object.entries(CATS).map(([c, [nom, max]]) => [nom + " " + nombre(c) + "/" + max, () => c === "vet" ? vetements() : ouvrir(nom, L.filter(i => window.OBJ[i.k] > 0 && catDe(i.k) === c).map(i => ({ ligne: [
+    ["✋ " + i.nom + " ×" + window.OBJ[i.k], () => { fermer(); prendre(i.k); }], ["🗑", () => { window.OBJ[i.k]--; window.sac(); }]] })), false, window.sac)]).concat(main ? [["Ranger l'objet en main", () => { prendre(null); fermer(); }]] : []), false, menuPrincipal);
+  // intérieur du centre commercial : couloir, 6 boutiques, décor, passants
+  const pnj = [], STANDS = [["NOURRITURE", -12, -9, 0xe63946, "food"], ["BOISSONS", -12, 2, 0x1d6fe0, "drink"], ["SOINS", -12, 13, 0x2bb34a, "soin"], ["OBJETS", 12, -9, 0x8e44ad, "objet"], ["MODE", 12, 2, 0xff5fa2, "vet"], ["ARMES", 12, 13, 0x333945, "arme"]];
+  function boutiqueCC(cat) {
+    if (cat === "arme") return boutique();
+    const l = cat === "vet" ? VET.map(x => [lire(x.v).nom + " : " + x.prix + " $", () => { if (sacV.length >= 15) return message("Sac plein : vêtements"); argent -= x.prix; sacV.push(x.v); hud(); sauver(); boutiqueCC(cat); }, argent < x.prix])
+      : L.filter(i => catDe(i.k) === cat && i.k !== "appats").map(i => { const prix = i.prix; return [i.nom + " (" + i.desc + ") : " + prix + " $", () => { if (!window.place(i.k)) return; argent -= prix; window.OBJ[i.k] = (window.OBJ[i.k] || 0) + 1; hud(); boutiqueCC(cat); }, argent < prix]; });
+    ouvrir("🛍 " + argent + " $", l);
+  }
+  window.entrerCentre = () => {
+    if (chaleur && calme < 2) return message("Impossible : la police te voit !");
+    dedans = { nom: "Centre", taille: 19, type: 0, soin: 0, zone: { x: rue(8) + P/2, z: rue(9) + P/2 + 14 }, centre: true };
+    interieur.clear(); pnj.length = 0;
+    const b = (l, h, p, c, x, y, z) => boite(interieur, l, h, p, c, PIECE + x, y, z);
+    b(38, .5, 38, 0xd9d2c3, 0, -.25, 0); b(10, .04, 36, 0xf4efe4, 0, .02, 0); b(38, 4, .5, 0xf1e3d3, 0, 2, 19); for (const x of [-19, 19]) b(.5, 4, 38, 0xf1e3d3, x, 2, 0);
+    for (const [nom, x, z, c] of STANDS) {
+      const s = Math.sign(x); b(1.4, 1.2, 6, 0x8a5a3b, x - s * 3, .6, z); b(1.6, .15, 6.2, c, x - s * 3, 1.25, z); b(10, 3, .3, c, x + s, 1.5, z + 5.3);
+      for (let k = 0; k < 9; k++) b(.8, .7, 1, choix([0xe63946, 0xffc300, 0x2bb34a, 0x1d6fe0, 0xf4f4f4]), x + s * 5, .6 + (k % 3), z - 2.5 + (k / 3 | 0) * 2.5);
+      enseigne(nom, PIECE + x - s * 3, z, 3.6); const sp = scene.children[scene.children.length - 1]; sp.scale.set(6, 1.5, 1); interieur.add(sp);
+      const g = creerHumain(c); g.position.set(PIECE + x, 0, z); g.rotation.y = -s * Math.PI / 2; interieur.add(g);
+    }
+    for (const z of [-4, 8]) { b(1.6, .7, 1.6, 0x6b4426, 0, .35, z); b(2.2, 2, 2.2, 0x2f8a46, 0, 1.8, z); b(3, .4, .8, 0x8a5a3b, 0, .5, z + 2.5); }
+    for (let k = 0; k < 8; k++) { const g = creerHumain(choix([0xff8fab, 0x90dbf4, 0xcaffbf, 0xbdb2ff])); g.position.set(PIECE + (k % 2 ? 3.5 : -3.5) + hasard(-1, 1), 0, hasard(-15, 15)); interieur.add(g); pnj.push({ g, s: k % 2 ? 1 : -1 }); }
+    joueur.pos.set(PIECE, 0, -16);
+  };
+  const cx = contexte; contexte = function () {
+    if (!dedans?.centre) return cx();
+    const x = joueur.pos.x - PIECE, z = joueur.pos.z;
+    if (z < -14 && Math.abs(x) < 4) return ["SORTIR", quitterMaison];
+    const s = STANDS.find(s => Math.hypot(x - (s[1] - Math.sign(s[1]) * 5), z - s[2]) < 3.5);
+    return s ? [s[0], () => boutiqueCC(s[4])] : null;
+  };
+  const gc = gererCiel; gererCiel = function (dt) {
+    gc(dt); CONFIG.vitesseJoueur *= roule;
+    if (main && arme !== armeAv) prendre(null);
+    armeTenue(); if (main && !joueur.voiture) { mesh.u.tenu = true; mesh.u.modeles.forEach(g => g && (g.visible = false)); } if (mod) mod.visible = !joueur.voiture;
+    if (window.OBJ.para > 0 && !joueur.voiture && joueur.pos.y > 6 && joueur.vy < -8) joueur.vy = -8;
+    lampe.position.set(joueur.pos.x, joueur.pos.y + 3, joueur.pos.z);
+    if (jum && camera.fov > 26) { camera.fov = 25; camera.updateProjectionMatrix(); }
+    if (dedans?.centre) for (const q of pnj) { q.g.position.z += q.s * 2 * dt; if (Math.abs(q.g.position.z) > 16) q.s = -Math.sign(q.g.position.z); q.g.rotation.y = q.s > 0 ? 0 : Math.PI; animer(q.g, dt); }
+  };
+  const dn = donnees; donnees = () => ({ ...dn(), vet: { sacV: [...sacV], garde: [...garde], porte: { ...porte } } });
+  const ap = appliquer; appliquer = function (d) { ap(d); prendre(null); roule = 1; jum = false; const V = d.vet || {}; sacV = [...(V.sacV || [])]; garde = [...(V.garde || [])]; porte = { ...(V.porte || {}) }; habille(); };
 }
 
 Math.random = alea0;
