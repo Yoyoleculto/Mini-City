@@ -5848,6 +5848,146 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   };
 }
 
+// ============ PARTIE 16 : MENUS SIMPLIFIÉS ============
+{
+  const st = document.createElement("style");
+  st.textContent = "#pan .liste button{min-height:46px;font-size:15px}";
+  document.head.append(st);
+
+  const tuile = "flex:1;min-width:44%;padding:16px 8px;font-size:16px";
+  const grille = l => { const o = []; for (let i = 0; i < l.length; i += 2) o.push({ ligne: l.slice(i, i + 2).map(([t, a, x]) => [t, a, x, tuile]) }); return o; };
+  const copie = (b, txt) => b && [txt || b.textContent, () => b.onclick(), b.disabled];
+  const boutons = sel => [...el("pan").querySelectorAll(sel)].filter(b => b.textContent !== "Fermer" && b.textContent !== "← Retour");
+  const mini = (mot, txt) => { const b = [...document.querySelectorAll("button.mini")].find(x => x.textContent.includes(mot)); return b && [txt, () => b.onclick()]; };
+
+  // ---- Menu principal ----
+  const mp0 = menuPrincipal;
+  menuPrincipal = function () {
+    if (mortActive || fondu) return;
+    mp0();
+    const B = boutons("button"), c = (mot, txt) => copie(B.find(b => b.textContent.includes(mot)), txt);
+    const reglages = () => ouvrir("⚙ Réglages", grille([c("Sauvegarde"), c("Sons"), c("Affichage"), c("Admin"), c("Écran titre")].filter(Boolean)), false, menuPrincipal);
+    ouvrir("Menu · " + argent + " $", grille([c("Jouer en ligne", "🌐 En ligne"), mini("AMIS", "🤝 Amis"), c("Missions"), c("Carte", "🗺 Carte"),
+      mini("SAC", "🎒 Sac"), c("Armes"), c("PROGRÈS", "📈 Progrès"), c("🌟", "🌟 Défis"), c("Abandonner"), c("Retirer le GPS"), ["⚙ Réglages", reglages]].filter(Boolean)));
+  };
+  el("bMenu").onclick = () => menuPrincipal();
+
+  // ---- En ligne : tuiles, et pas de partie lancée depuis l'écran titre ----
+  const ou = ouvrir;
+  ouvrir = function (titre, liste, roue, retour) {
+    if (!lancement) el("start").style.display = "none";
+    if (titre === "🌐 Jouer en ligne") {
+      const noms = { "🏠 Héberger une partie entre amis": "🏠 Créer une partie", "🔑 Rejoindre la partie d'un ami": "🔑 Rejoindre" };
+      const act = liste.filter(e => e[1]).map(e => [noms[e[0]] || e[0], e[1], e[2]]);
+      const fin = act.filter(e => /Quitter|déconnecter/.test(e[0]));
+      const rang = e => e[0].includes("Reprendre") ? 0 : e[0].includes("Amis") ? 1 : 2;
+      const reste = act.filter(e => !fin.includes(e)).sort((a, b) => rang(a) - rang(b));
+      liste = [...liste.filter(e => !e[1] && !e.ligne), ...grille(reste), ...fin];
+    }
+    return ou(titre, liste, roue, retour);
+  };
+  const fe = fermer;
+  fermer = function () {
+    fe();
+    if (mortActive || fondu) return;
+    if (window.enLigne()) { lancement = true; el("start").style.display = "none"; }
+    else if (!lancement) el("start").style.display = "";
+  };
+  for (const id of ["importer2", "amisTitre"]) {
+    const b = el(id), f = b.onclick;
+    b.onclick = () => {
+      f(); lancement = false;
+      el("pan").querySelectorAll(":scope>button").forEach(x => { if (x.textContent === "← Retour") x.remove(); });
+    };
+  }
+
+  // ---- Garage ----
+  const mg0 = menuGarage;
+  const acheterG = (prix, action, page) => () => { if (argent < prix) return; argent -= prix; action(); maVoiture = joueur.voiture; hud(); page(); };
+  function menuPeinture() {
+    const v = joueur.voiture, G = CONFIG.garage; if (!v) return menuGarage();
+    const L = [];
+    for (let k = 0; k < G.couleurs.length; k += 2) L.push({ ligne: G.couleurs.slice(k, k + 2).map(([nom, c]) => {
+      const act = v.teinte.getHex() === c;
+      return [(act ? "✔ " : "") + nom, acheterG(G.prixPeinture, () => { v.teinte.set(c); peindre(v); if (chaleur && calme > 1) chaleur = 0; }, menuPeinture),
+        act || argent < G.prixPeinture, tuile + ";background:" + hex(c) + ";color:" + (clair(c) ? "#000" : "#fff")];
+    }) });
+    ouvrir("🎨 Peinture : " + G.prixPeinture + " $", L, false, menuGarage);
+  }
+  function menuAmeliorer() {
+    const v = joueur.voiture, G = CONFIG.garage; if (!v) return menuGarage();
+    ouvrir("⬆ Améliorer · " + argent + " $", G.ameliorations.map(a => {
+      const n = niveau(v, a.cle), max = n >= G.niveauMax, prix = max ? 0 : Math.round(coutTotal(a, n + 1) - coutTotal(a, n));
+      return [a.nom + " " + n + "/" + G.niveauMax + (max ? " · MAX" : " → " + prix + " $"),
+        acheterG(prix, () => { (v.mods ||= {})[a.cle] = n + 1; }, menuAmeliorer), max || argent < prix];
+    }), false, menuGarage);
+  }
+  menuGarage = function () {
+    mg0();                                  // sert à récupérer vente, visite et emplacements
+    const X = boutons(":scope>button"), v = joueur.voiture, G = CONFIG.garage;
+    const c = (mot, txt) => copie(X.find(b => b.textContent.includes(mot)), txt);
+    const amis = X.filter(b => b.textContent.includes("Garage de")).map(b => copie(b));
+    const T = [];
+    if (v) {
+      const cout = Math.ceil((CONFIG.pvVoiture - v.pv) * G.prixReparation);
+      T.push([cout ? "🔧 Réparer " + cout + " $" : "🔧 Intacte", acheterG(cout, () => { v.pv = CONFIG.pvVoiture; v.corps.rotation.y = v.mesh.children[1].rotation.z = 0; peindre(v); }, menuGarage), !cout || argent < cout],
+        ["🎨 Peinture", menuPeinture], ["⬆ Améliorer", menuAmeliorer]);
+      if (chaleur >= 1) { const pl = Math.ceil(chaleur) * 300; T.push(["🚨 Plaques " + pl + " $", acheterG(pl, () => { chaleur = 0; calme = CONFIG.delaiOubli + 1; }, menuGarage), argent < pl]); }
+    }
+    T.push(["🅿 Mes voitures", menuParking]);
+    const plus = [c("Vendre", "💰 Vendre"), !v && c("Entrer dans mon garage", "🚪 Visiter"), c("Emplacement"), ...(v ? [] : amis)].filter(Boolean);
+    ouvrir("Garage · " + argent + " $", grille([...T, ...plus]));
+  };
+
+  // ---- Mes voitures : une ligne par voiture, actions au toucher ----
+  function ficheVoiture(i) {
+    const p = parking[i]; if (!p) return menuParking();
+    const L = [];
+    if (detruite(p, i)) L.push(["💥 Racheter " + prixRachat() + " $", () => {
+      argent -= prixRachat(); const w = autoDe(i); if (w) retirer(w);
+      p.sortie = p.detruite = false; p.pv = CONFIG.pvVoiture; hud(); sauver(); ficheVoiture(i); }, argent < prixRachat()]);
+    else {
+      L.push(p.sortie ? ["Déjà dehors"] : ["▶ Sortir : " + prixSortie(p) + " $", () => sortirDuParking(i), argent < prixSortie(p)]);
+      L.push(["📤 Retirer du garage", () => {
+        if (!confirm("Retirer du garage ? Le véhicule reste à toi.")) return;
+        let v = autoDe(i); if (!p.sortie) v = spawnSlot(i, p, { x: garage.x - 5, z: garage.z });
+        if (v) { delete v.slot; v.achat = true; }
+        parking[i] = null; fermer(); sauver(); message("Véhicule retiré du garage");
+      }]);
+    }
+    ouvrir(decrire(p), L, false, menuParking);
+  }
+  function menuSpeciaux() {
+    const L = SLOT_SP.map((s, i) => {
+      if (!s || parking[i]) return null;
+      const [nom, prix, c] = SPEC[s];
+      return [nom + " : " + prix + " $", () => {
+        argent -= prix; parking[i] = { sp: s, c, t: 1, mods: {}, pv: CONFIG.pvVoiture, sortie: true };
+        spawnSlot(i, parking[i], SPAWN.voiture); hud(); sauver(); fermer(); message("Livré au concessionnaire"); }, argent < prix];
+    }).filter(Boolean);
+    ouvrir("🛒 Véhicules spéciaux · " + argent + " $", L.length ? L : [["Tu les as tous"]], false, menuParking);
+  }
+  menuParking = function () {
+    const L = [];
+    parking.forEach((p, i) => { if (p) L.push([(detruite(p, i) ? "💥 " : p.sortie ? "🚗 " : "🅿 ") + decrire(p), () => ficheVoiture(i)]); });
+    if (!L.length) L.push(["Garage vide"]);
+    if (joueur.voiture) L.push(["📥 Garer ma voiture", menuDepot, false, "background:#2bb34a"]);
+    L.push(["🛒 Véhicules spéciaux", menuSpeciaux]);
+    ouvrir("Mes voitures · " + argent + " $", L, false, menuGarage);
+  };
+  menuDepot = function () {
+    const v = joueur.voiture; if (!v) return;
+    if (mission?.auto === v) { fermer(); return message("Impossible : voiture de mission"); }
+    let libreVu = false; const L = [];
+    parking.forEach((p, k) => {
+      if ((SLOT_SP[k] || null) !== slotSp(v) || (k >= 8 && !placeNormale(k)) || (p && p.sortie && v.slot !== k)) return;
+      if (!p) { if (libreVu) return; libreVu = true; }
+      L.push([p ? (v.slot === k ? "Sa place : " : "Remplacer : ") + decrire(p) : "✔ Place libre", () => deposer(k)]);
+    });
+    ouvrir("Où garer ?", L.length ? L : [["Aucune place disponible"]], false, menuParking);
+  };
+}
+
 Math.random = alea0;
 afficherParties();
 requestAnimationFrame(boucle);
