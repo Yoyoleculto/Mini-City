@@ -6096,7 +6096,13 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   const B = { x: rue(1), z: rue(1) };
   const bt = (l, h, p, c, x, y, z) => boite(scene, l, h, p, c, B.x + x, y, B.z + z);
   bt(76, 0.12, 76, 0x6b705c, 0, 0.08, 0);
-  for (let t = -38; t <= 38; t += 4) for (const [x, z] of [[t, -38], [t, 38], [-38, t], [38, t]]) if (Math.abs(t) > 6) bt(0.4, 2, 0.4, 0x2b2d42, x, 1, z);
+    {
+    const pos = [];
+    for (let t = -38; t <= 38; t += 4) for (const [x, z] of [[t, -38], [t, 38], [-38, t], [38, t]]) if (Math.abs(t) > 6) pos.push([x, z]);
+    const m = new THREE.InstancedMesh(cube, mat(0x2b2d42), pos.length), o = new THREE.Object3D(); o.scale.set(0.4, 2, 0.4);
+    pos.forEach(([x, z], i) => { o.position.set(B.x + x, 1, B.z + z); o.updateMatrix(); m.setMatrixAt(i, o.matrix); });
+    m.frustumCulled = false; scene.add(m);
+  }
   for (const x of [-25, 25]) { bt(14, 6, 10, KAKI, x, 3, 25); immeubles.push({ x: B.x + x, z: B.z + 25, d: 7, h: 6 }); }
   bt(2, 1.4, 2, 0x8a5a3b, 0, 0.8, 22);
   enseigne("BASE MILITAIRE", B.x, B.z + 36, 9);
@@ -6105,8 +6111,11 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   function base(dt) {
     for (const s of parcs) {
       if (s.v && voitures.includes(s.v) && !s.v.epave && dist(s.v.pos, s) < 60) continue;
-      if ((s.t += dt) < 60 || dist(joueur.pos, s) < 12) continue;
-      s.t = 0; s.v = window.FAB[s.k](); s.v.pos.set(s.x, 0, s.z); voitures.push(s.v);
+      if ((s.t += dt) < 60 || dist(joueur.pos, s) < 12 || dist(joueur.pos, s) > 150) continue;
+      s.t = 0;
+      if (s.v && voitures.includes(s.v) && s.v !== joueur.voiture && s.v !== maVoiture && dist(joueur.pos, s.v.pos) > 100) retirer(s.v);
+      for (const v of [...voitures]) if (v !== joueur.voiture && !v.milIA && v.modele === s.k && dist(v.pos, s) < 4) retirer(v);
+      s.v = window.FAB[s.k](); s.v.pos.set(s.x, 0, s.z); s.v.mesh.traverse(o => o.castShadow = false); voitures.push(s.v);
     }
     const p = joueur.pos, dedansBase = !dedans && Math.abs(p.x - B.x) < 38 && Math.abs(p.z - B.z) < 38;
     caisse -= dt;
