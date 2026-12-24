@@ -319,7 +319,8 @@ function parc(cx, cz, c) {
 }
 for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
   const cx = rue(i) + P/2, cz = rue(j) + P/2, c = P - ROUTE;
-    boite(scene, c, 0.1, c, 0xb9b6ae, cx, 0.03, cz);    // trottoir
+  if (i < 2 && j < 2) continue;
+  boite(scene, c, 0.1, c, 0xb9b6ae, cx, 0.03, cz);    // trottoir
   for (const s of [-1, 1]) { boite(scene, c + 0.5, 0.2, 0.5, 0xd8d4cb, cx, 0.08, cz + s*(c/2 + 0.05)); boite(scene, 0.5, 0.2, c + 0.5, 0xd8d4cb, cx + s*(c/2 + 0.05), 0.08, cz); }   // bordures
     for (const dx of [-15.2, 15.2]) for (const dz of [-15.2, 15.2]) decor("lampadaire", cx+dx, cz+dz, 0.4, () => {
     boite(PAR, 0.25, 4, 0.25, 0x333945, cx+dx, 2, cz+dz); boite(PAR, 0.8, 0.3, 0.8, 0xffe9a0, cx+dx, 4.1, cz+dz);
@@ -419,7 +420,7 @@ const cachettes = [];                                  // bennes à ordures et b
 {
   const speciaux = [[GI,BJ],[BI,PJ],[AI,BJ],[BI,BJ],...AEROS.flatMap(a => a.blocs.map(b => [b, a.j])), [TI,TJ],[CI,CJ], ...maisons.map(m => [m.i, m.j])];
   for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
-    if (speciaux.some(s => s[0] === i && s[1] === j)) continue;
+    if ((i < 2 && j < 2) || speciaux.some(s => s[0] === i && s[1] === j)) continue;
     const cx = rue(i) + P/2, cz = rue(j) + P/2;
     if ((i*7 + j*3) % 5 === 0) {                       // parc : buissons
       for (const [dx, dz] of [[-9, 8], [9, -8]]) {
@@ -4928,8 +4929,8 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   }
   const leM = lireEntrees; lireEntrees = function () { leM(); if (pause) { entree.x = entree.y = 0; entree.saut = entree.tir = entree.appui = false; } };
   const bvM = basculerVoiture; basculerVoiture = function () { bvM(); if (canal && joueur.voiture) joueur.voiture.mien = true; };
-  const pseudo = () => user?.user_metadata?.pseudo || "Joueur";
-  const client = () => sb || (M.url && window.supabase ? (sb = window.supabase.createClient(M.url, M.cle)) : null);
+  const pseudo = () => user?.user_metadata?.pseudo || "Joueur"; window.reseau = { canal: () => canal, moi: () => ({ de: user?.id, n: pseudo() }), types: TYPES_OK };
+  const client = () => sb || (M.url && window.supabase ? (sb = window.supabase.createClient(M.url, M.cle, { global: { fetch: (...a) => window.suivreFetch ? window.suivreFetch(...a) : fetch(...a) } })) : null);
   const rpc = async (f, a) => { const { data, error } = await sb.rpc(f, a); if (error) { alert(error.message); return null; } return data; };
   function saisir(titre, champs) {                      // formulaire dans le jeu (remplace les fenêtres du navigateur)
     return new Promise(res => {
@@ -5988,6 +5989,335 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   };
 }
 
+  // ============ PARTIE 17 : MILITAIRES, 6e ÉTOILE, CHARGEMENT ============
+{
+  // ---- Écran de chargement (rejoindre / quitter) ----
+  const st = document.createElement("style");
+  st.textContent = "#charge{position:fixed;inset:0;z-index:20;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#13233a;font-weight:900}#charge i{width:52px;height:52px;border:6px solid #fff3;border-top-color:#ffd23f;border-radius:50%;animation:tour 1s linear infinite}@keyframes tour{to{transform:rotate(360deg)}}";
+  document.head.append(st);
+  const ch = document.createElement("div"); ch.id = "charge"; ch.innerHTML = "<i></i><div></div>"; document.body.append(ch);
+  let nb = 0, th;
+  window.suivreFetch = (u, o) => {
+    const m = /rpc\/mc_(heberger|rejoindre|srv_entrer|srv_creer|quitter|srv_quitter|invite_accepter|perso_lire)\b/.exec(String(u));
+    if (!m) return fetch(u, o);
+    nb++; clearTimeout(th); ch.style.display = "flex"; ch.lastChild.textContent = m[1].includes("quitter") ? "Déconnexion…" : "Connexion…";
+    return fetch(u, o).finally(() => { if (!--nb) th = setTimeout(() => ch.style.display = "none", 900); });
+  };
+
+  // ---- Armes lourdes ----
+  const lourdes = CONFIG.armes.length;
+  CONFIG.armes.push({ nom: "Minigun", degats: 22, cadence: 0.05, auto: true, dispersion: 0.05, portee: 80, prix: 15000, lot: 300, prixLot: 600 },
+    { nom: "Lance-roquettes", degats: 250, cadence: 1.5, auto: false, dispersion: 0, portee: 90, prix: 25000, lot: 6, prixLot: 900, explosif: true });
+  possede.push(false, false); mun.push(0, 0);
+  function boum(x, z) {
+    const p = { x, y: 0, z };
+    for (let i = 0; i < 20; i++) fumee(p, i % 2 ? 0xff7b00 : 0xffd23f, hasard(0.6, 1.8));
+    son.boum(p);
+    for (const q of pietons) if (!q.mort && dist(q.pos, p) < 7) tuerPieton(q);
+    for (const v of [...voitures]) if (v !== joueur.voiture && v.pos.y < 6 && dist(v.pos, p) < 7) {
+      if (v.agent) { liberer(v); crime(1); }
+      abimer(v, 250);
+    }
+  }
+  let tCanon = 0;
+  const tj = tirJoueur; tirJoueur = function () {
+    const canon = joueur.voiture?.canon, a = CONFIG.armes[arme];
+    if (!canon && !a.explosif) return tj();
+    if (temps < tCanon || (canon ? false : mun[arme] <= 0 || joueur.voiture)) return;
+    tCanon = temps + 1.2; if (!canon) mun[arme]--;
+    const { angle, cible } = visee(), d = cible ? dist(cible.pos, joueur.pos) : 28;
+    boum(joueur.pos.x + Math.sin(angle) * d, joueur.pos.z + Math.cos(angle) * d); crime(0.5);
+  };
+
+  // ---- Véhicules militaires ----
+  const KAKI = 0x4b5320, NOIR = 0x15171c;
+  function sol(id, parts, o) {
+    const g = new THREE.Group(); parts.forEach(p => boite(g, ...p)); scene.add(g);
+    const corps = g.children[0]; corps.material = corps.material.clone();
+    return { corps, teinte: corps.material.color.clone(), bloque: 0, mesh: g, pos: g.position, angle: 0, vitesse: 0, ia: false, police: false, pv: CONFIG.pvVoiture, agent: null, type: 1, mods: {}, modele: id, ...o };
+  }
+  const roues = zs => zs.flatMap(z => [-1.35, 1.35].map(x => [0.5, 1.1, 1.1, NOIR, x, 0.55, z]));
+  const air = (id, type) => Object.assign(creerAeronef(type, KAKI), { modele: id, blinde: 0.2, canon: true });
+  Object.assign(window.FAB, {
+    blinde: () => sol("blinde", [[2.6, 1.3, 5, KAKI, 0, 1.3, 0], [2.4, 0.8, 2.4, 0x39401c, 0, 2.3, -0.4], [0.2, 0.2, 1.6, NOIR, 0, 2.8, 0.8], ...roues([-1.7, 1.7])], { blinde: 0.2, pesant: { vitesse: -1, accel: 0, mani: -1 } }),
+    tank: () => sol("tank", [[3.2, 1.1, 6, KAKI, 0, 1.2, 0], [2.3, 0.9, 2.6, 0x39401c, 0, 2.2, -0.4], [0.3, 0.3, 4, NOIR, 0, 2.3, 2.6], [0.7, 1, 6.4, NOIR, -1.7, 0.55, 0], [0.7, 1, 6.4, NOIR, 1.7, 0.55, 0]], { blinde: 0.07, canon: true, pesant: { vitesse: -5, accel: -3, mani: -2 } }),
+    jet: () => air("jet", "avion"),
+    helimil: () => air("helimil", "helico")
+  });
+  SPAWNS.push(["blinde", "🛡 Blindé"], ["tank", "🎖 Tank"], ["jet", "✈ Jet militaire"], ["helimil", "🚁 Hélico militaire"]);
+  const ab = abimer; abimer = function (v, n) { ab(v, v.blinde ? n * v.blinde : n); };
+  const dp = deposer; deposer = function (i) { if (joueur.voiture?.blinde) return message("Véhicule militaire : pas de garage"); dp(i); };
+
+  // ---- 6e étoile ----
+  let exces = 0;
+  function six() { if (chaleur < 6) message("🎖 6 ★ : l'armée intervient !"); chaleur = 6; calme = 0; exces = 0; }
+  const cr = crime; crime = function (n) {
+    if (chaleur >= 6) { calme = 0; return; }
+    if (chaleur < 5) { exces = 0; return cr(n); }
+    calme = 0; if ((exces += n) >= 8) six();
+  };
+  const h0 = hud; hud = function () {
+    const c = chaleur; chaleur = Math.min(c, 5); h0(); chaleur = c;
+    if (c >= 6) el("etoiles").textContent = "★★★★★★ 🎖";
+  };
+
+  // ---- Unités de l'armée ----
+  let unites = [], tU = 0;
+  function renfort(k) {
+    const v = window.FAB[k](), aerien = !!v.vol;
+    v.police = true; v.milIA = true; v.tirM = 2;
+    if (aerien) { const a = hasard(0, 6.28); v.pnj = true; v.pos.set(Math.sin(a) * 160, 45, Math.cos(a) * 160); v.tir = 1; v.etat = "patrouille"; if (v.vol === "avion") v.vitesse = 40; }
+    else { v.ia = true; placer(v); const d = dist(v.pos, joueur.pos); if (d < 40 || d > 150) return scene.remove(v.mesh); }
+    voitures.push(v); unites.push(v);
+  }
+  function armee(dt) {
+    unites = unites.filter(v => v.police && !v.epave && voitures.includes(v));
+    if (chaleur < 5) { unites.forEach(retirer); unites = []; return; }
+    if (chaleur >= 6 && (tU -= dt) <= 0) {
+      tU = 4;
+      const manque = ["blinde", "blinde", "tank", "helimil", "jet"].find((k, i, l) => unites.filter(v => v.modele === k).length < l.filter(x => x === k).length);
+      if (manque) renfort(manque);
+    }
+    for (const v of unites) {
+      const a = v.agent;
+      if (a && !a.mil) {                                  // soldat : casque, gilet, 4x plus résistant
+        a.mil = true; a.pv = 320; const u = a.mesh.u; u.torse.material = u.mat = mat(KAKI);
+        boite(a.mesh, 1, 0.7, 0.62, NOIR, 0, 1.45, 0); boite(a.mesh, 0.7, 0.3, 0.7, KAKI, 0, 2.55, 0);
+      }
+      if (!v.vol && !cache && !dedans && (v.tirM -= dt) <= 0 && dist(v.pos, joueur.pos) < 45 && ligneDeVue(v.pos, joueur.pos)) {
+        v.tirM = v.canon ? 3 : 0.5;
+        const g = Math.atan2(joueur.pos.x - v.pos.x, joueur.pos.z - v.pos.z) + hasard(-0.08, 0.08);
+        tirer(v.pos.x + Math.sin(g) * 4, 1.4, v.pos.z + Math.cos(g) * 4, g, v.canon ? 25 : 8, true);
+      }
+    }
+  }
+
+  // ---- Base militaire (coin 2x2) ----
+  const B = { x: rue(1), z: rue(1) };
+  const bt = (l, h, p, c, x, y, z) => boite(scene, l, h, p, c, B.x + x, y, B.z + z);
+  bt(76, 0.12, 76, 0x6b705c, 0, 0.08, 0);
+  for (let t = -38; t <= 38; t += 4) for (const [x, z] of [[t, -38], [t, 38], [-38, t], [38, t]]) if (Math.abs(t) > 6) bt(0.4, 2, 0.4, 0x2b2d42, x, 1, z);
+  for (const x of [-25, 25]) { bt(14, 6, 10, KAKI, x, 3, 25); immeubles.push({ x: B.x + x, z: B.z + 25, d: 7, h: 6 }); }
+  bt(2, 1.4, 2, 0x8a5a3b, 0, 0.8, 22);
+  enseigne("BASE MILITAIRE", B.x, B.z + 36, 9);
+  const parcs = [["tank", -20, -18], ["blinde", -8, -18], ["helimil", 10, -16], ["jet", 25, -5]].map(([k, x, z]) => ({ k, x: B.x + x, z: B.z + z, v: null, t: 99 }));
+  let survol = 8, caisse = 0, vu = 0;
+  function base(dt) {
+    for (const s of parcs) {
+      if (s.v && voitures.includes(s.v) && !s.v.epave && dist(s.v.pos, s) < 60) continue;
+      if ((s.t += dt) < 60 || dist(joueur.pos, s) < 12) continue;
+      s.t = 0; s.v = window.FAB[s.k](); s.v.pos.set(s.x, 0, s.z); voitures.push(s.v);
+    }
+    const p = joueur.pos, dedansBase = !dedans && Math.abs(p.x - B.x) < 38 && Math.abs(p.z - B.z) < 38;
+    caisse -= dt;
+    if (!dedansBase) { survol = 8; return; }
+    if (chaleur < 6) {
+      if (p.y > 3) { if ((survol -= dt) <= 0) six(); else if (temps - vu > 1) { vu = temps; message("⚠ Zone interdite ! Sors : " + Math.ceil(survol) + " s"); } }
+      else six();
+    }
+    if (!joueur.voiture && caisse <= 0 && Math.hypot(p.x - B.x, p.z - B.z - 22) < 3.5) {
+      caisse = 90; [0, 1].forEach(k => { possede[lourdes + k] = true; mun[lourdes + k] += CONFIG.armes[lourdes + k].lot; }); message("🎖 Armes lourdes récupérées");
+    }
+  }
+  DEST.push(["🎖 Base", B]);
+  const li = lieux; lieux = () => [...li(), [B, "🎖", "#9acd32"]];
+
+  // ---- Hélices des autres joueurs ----
+  const ca = creerAeronef; creerAeronef = function (t, c) { const v = ca(t, c); v.mesh.userData.rot = { r: v.rotor, axe: t === "avion" ? "z" : "y" }; return v; };
+  function helices(dt) {
+    for (const m of scene.children) {
+      const u = m.userData.rot; if (!u) continue;
+      const p = m.position;
+      if (u.p && u.p.distanceToSquared(p) > 0.0001) u.t = 1;
+      (u.p ||= p.clone()).copy(p); u.t = (u.t || 0) - dt;
+      if (m.visible && (u.t > 0 || p.y > hauteurSol(p.x, p.z, p.y) + 0.5)) u.r.rotation[u.axe] += dt * 40;
+    }
+  }
+  const gc = gererCiel; gererCiel = function (dt) { gc(dt); armee(dt); base(dt); helices(dt); };
+
+  // ---- Menus : chat, admin, achats au concessionnaire ----
+  function speciaux() {
+    ouvrir("🚒 Véhicules spéciaux · " + argent + " $", SLOT_SP.map((s, i) => {
+      if (!s) return null;
+      const [nom, prix, c] = SPEC[s];
+      return [nom + (parking[i] ? " : déjà acheté" : " : " + prix + " $"), () => {
+        argent -= prix; parking[i] = { sp: s, c, t: 1, mods: {}, pv: CONFIG.pvVoiture, sortie: true };
+        maVoiture = spawnSlot(i, parking[i], SPAWN.voiture); hud(); sauver(); fermer(); message(nom + " livré devant la concession"); }, !!parking[i] || argent < prix];
+    }).filter(Boolean), false, menuConcession);
+  }
+  const ac = acheter; acheter = function (k) {
+    const n = voitures.length; ac(k);
+    if (voitures.length > n && (k === "helico" || k === "avion")) {
+      const v = voitures[voitures.length - 1];
+      v.pos.set(k === "helico" ? CONC.x - 26 : CONC.x - 45, 0, COTE + 18); v.angle = v.mesh.rotation.y = -Math.PI / 2;
+      message("Livré sur la plage, près de la concession");
+    }
+  };
+  const ou = ouvrir; ouvrir = function (titre, liste, ...r) {
+    if (titre.startsWith("Menu ·")) liste = [...liste, ["💬 Chat", () => { fermer(); [...document.querySelectorAll("button.mini")].find(b => b.textContent.startsWith("💬"))?.onclick(); }]];
+    if (titre.startsWith("Mes voitures")) liste = liste.filter(e => !e[0]?.startsWith("🛒"));
+    if (titre.startsWith("🚘 Concessionnaire")) liste = [...liste, ["🚒 Véhicules spéciaux", speciaux]];
+    if (titre === "⚙ Admin") liste = [...liste, ["Armée"], ["6 ★ militaire", () => { six(); fermer(); }]];
+    return ou(titre, liste, ...r);
+  };
+}
+  // ============ PARTIE 18 : VISUELS MULTI, CONVOIS, COURSES, FOURGON ============
+{
+  // ---- Réseau et véhicules militaires visibles ----
+  let C = null;
+  function corriger(d) {
+    if (joueur.voiture?.modele && "k" in d) d.k = joueur.voiture.modele;
+    d.g?.forEach(e => { const v = voitures.find(w => w.modele && Math.hypot(w.pos.x - e[3], w.pos.z - e[5]) < .2); if (v) e[0] = v.modele; });
+    d.m?.v.forEach(e => { if (e.length > 1) { const v = voitures.find(w => w.nid === e[0]); if (v?.modele) e[1] = v.modele; } });
+  }
+  setInterval(() => {
+    const R = window.reseau, c = R?.canal(); if (!c || c === C) return; C = c;
+    if (!R.types.includes("tank")) R.types.push("tank", "blinde", "jet", "helimil");
+    const s = c.send.bind(c); c.send = m => { if (m.event === "s") corriger(m.payload); return s(m); };
+    c.on("broadcast", { event: "jeu" }, ({ payload }) => recu(payload));
+  }, 500);
+  const env = p => window.reseau?.canal()?.send({ type: "broadcast", event: "jeu", payload: { ...p, ...window.reseau.moi() } });
+  const moi = () => window.reseau?.moi().de || "solo";
+  const nombre = (x, max) => Math.max(0, Math.min(max, Math.trunc(+x) || 0));
+
+  // ---- Missions militaires ----
+  Object.assign(CONFIG.gainsMissions, { voltank: 3000, convoi: 2000, crace: 0 });
+  let ennemis = [], convoi = null;
+  const ip = iaPieton; iaPieton = function (p, dt) { if (p.fixe && p.mort <= 0) return; ip(p, dt); };
+  function ennemi(x, z) {
+    const g = creerHumain(0xaa0000); g.u.arme.visible = g.u.tenu = true; g.position.set(x, 0, z);
+    const p = { mesh: g, pos: g.position, cible: true, fixe: true, pv: 70, mort: 0, peur: 0, bx: 0, bz: 0, coin: 0, sens: 1, t: 2 };
+    pietons.push(p); ennemis.push(p);
+  }
+  MISSIONS.push({ cle: "voltank", nom: "🎖 Voler un tank", temps: 150, creer() {
+    return [etapeMission("Vole un tank à la base", () => voitures.find(v => v.modele === "tank" && !v.epave && !v.milIA)?.pos || { x: rue(1), z: rue(1) }, () => joueur.voiture?.modele === "tank"),
+      etapeMission("Ramène-le à la planque", () => planque, () => joueur.voiture?.modele === "tank" && atteint(planque, 14))];
+  } });
+  MISSIONS.push({ cle: "convoi", nom: "🚚 Défendre le convoi", temps: 120, creer() {
+    const A = pointRue(), B = pointRue(A), M = { x: B.x, z: A.z }, l1 = dist(A, M), L = l1 + dist(M, B);
+    const point = s => { const [a, b, t] = s < l1 ? [A, M, s / (l1 || 1)] : [M, B, (s - l1) / (L - l1 || 1)]; return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, a: Math.atan2(b.x - a.x, b.z - a.z) }; };
+    const v = convoi = window.FAB.blinde(); v.pos.set(A.x, 0, A.z); voitures.push(v);
+    let s = 0, pv = 100, last = temps;
+    for (const f of [.3, .55, .8]) { const q = point(L * f); ennemi(q.x + 8, q.z + 8); ennemi(q.x - 8, q.z - 8); }
+    const route = etapeMission("", () => v.pos, () => {
+      const dt = Math.min(.1, temps - last); last = temps;
+      let n = 0;
+      for (const p of ennemis) {
+        p.peur = 0; if (p.mort > 0) p.hs = true; if (p.hs) continue;
+        if (dist(p.pos, v.pos) < 30) { n++; if (Math.random() < dt * 4) fumee(v.pos, 0xffa000, .3); }
+        if (dist(p.pos, joueur.pos) < 30 && (p.t -= dt) <= 0) { p.t = 1.5; const a = Math.atan2(joueur.pos.x - p.pos.x, joueur.pos.z - p.pos.z); tirer(p.pos.x + Math.sin(a), 1.4, p.pos.z + Math.cos(a), a, 5, true); }
+      }
+      pv -= n * 3 * dt; if (dist(joueur.pos, v.pos) < 60) s += 7 * dt;
+      const q = point(Math.min(s, L)); v.pos.set(q.x, 0, q.z); v.angle = v.mesh.rotation.y = q.a;
+      if (pv <= 0 || v.epave || joueur.voiture === v) { mission.temps = 0; return false; }
+      return s >= L;
+    });
+    Object.defineProperty(route, "texte", { get: () => "Escorte le convoi · blindage " + Math.max(0, Math.ceil(pv)) + " %" });
+    return [aller("Rejoins le fourgon", v.pos), route];
+  } });
+
+  // ---- Courses avec mise ----
+  let course = null;
+  function lancerCourse(c) {
+    const depart = performance.now() + 5000;
+    lancerMission({ cle: "crace", nom: "Course", temps: 110, creer: () => [
+      etapeMission("Prends un véhicule : départ imminent", () => c.pts[0], () => performance.now() > depart && !!joueur.voiture),
+      ...c.pts.map((p, i) => aller("Course : point " + (i + 1) + "/" + c.pts.length, p, enVoiture))] });
+    c.enCours = true; c.limite = performance.now() + 200000;
+  }
+  function arrivee(id, qui) {
+    if (course?.org !== moi() || course.fini) return;
+    course.fini = true; env({ t: "gagne", course: course.id, qui: id, nom: qui, pot: course.pot }); gagne(id, qui, course.pot);
+  }
+  function gagne(id, nom, pot) {
+    if (id === moi()) { argent += pot; hud(); message("🏆 Course gagnée : +" + pot + " $"); }
+    else message("🏁 " + nom + " gagne la course");
+    course = null;
+  }
+  function proposer(mise) {
+    if (!window.enLigne() || course || argent < mise) return message("Course impossible (en ligne, solde suffisant)");
+    let p = joueur.pos; const pts = [1, 2, 3, 4].map(() => { p = pointRue(p); return { x: p.x, z: p.z }; });
+    course = { id: Date.now(), org: moi(), mise, pts, joueurs: [] };
+    env({ t: "inv", course: course.id, mise, pts }); fermer(); message("Invitation envoyée : départ dans 15 s");
+    const c = course;
+    setTimeout(() => {
+      if (course !== c) return;
+      if (!c.joueurs.length || argent < c.mise) { env({ t: "annule", course: c.id }); course = null; return message("Course annulée"); }
+      argent -= c.mise; c.pot = c.mise * (c.joueurs.length + 1); hud(); env({ t: "go", course: c.id, joueurs: c.joueurs }); lancerCourse(c);
+    }, 15000);
+  }
+  const fm = finMission; finMission = function (r) {
+    const cle = mission?.def.cle; fm(r);
+    if (cle === "convoi") {
+      for (const p of ennemis) { scene.remove(p.mesh); const i = pietons.indexOf(p); if (i >= 0) pietons.splice(i, 1); }
+      ennemis = []; if (convoi) retirer(convoi); convoi = null;
+    }
+    if (cle === "crace" && r && course) { if (course.org === moi()) arrivee(moi(), "Toi"); else env({ t: "fini", course: course.id }); }
+  };
+
+  // ---- Fourgon blindé en équipe ----
+  let F = null;
+  function creerFourgon(id, x, z, org) {
+    if (F) retirer(F.v);
+    const v = window.FAB.blinde(); v.pos.set(x, 0, z); v.blinde = 0; voitures.push(v);
+    F = { id, v, org, p: 0, aides: new Map(), fin: performance.now() + 180000, tick: 0 };
+    message("💰 Fourgon blindé à percer (carte)");
+  }
+  function lancerFourgon() {
+    if (F) return message("Fourgon déjà en cours");
+    const p = pointRue(), id = Date.now();
+    env({ t: "fourgon", f: id, x: p.x, z: p.z }); creerFourgon(id, p.x, p.z, moi()); fermer();
+  }
+  function butin(part, aides) {
+    if (aides.includes(moi())) { argent += part; chaleur = Math.max(chaleur, 3); calme = 0; hud(); message("💰 Fourgon ouvert : +" + part + " $"); }
+    if (F) retirer(F.v); F = null;
+  }
+
+  function recu(d) {
+    if (!d) return;
+    const bonne = course && d.course === course.id;
+    if (d.t === "inv" && !course && Array.isArray(d.pts) && d.pts.length === 4 && d.pts.every(p => Number.isFinite(p?.x) && Number.isFinite(p?.z))) {
+      const mise = nombre(d.mise, 10000), c = { id: d.course, org: d.de, mise, pts: d.pts };
+      ouvrir("🏁 " + String(d.n).slice(0, 16) + " : course à " + mise + " $", [["✔ Participer", () => {
+        if (argent < mise || course) return; argent -= mise; course = c; c.limite = performance.now() + 30000; hud(); env({ t: "ok", course: c.id }); fermer(); message("Inscrit, attends le départ");
+      }, argent < mise]]);
+    } else if (d.t === "ok" && bonne && course.org === moi() && !course.enCours && !course.joueurs.includes(d.de)) course.joueurs.push(d.de);
+    else if (d.t === "go" && bonne && d.de === course.org) { if (d.joueurs?.includes(moi())) lancerCourse(course); else { argent += course.mise; course = null; } hud(); }
+    else if (d.t === "annule" && bonne && d.de === course.org) { argent += course.mise; course = null; hud(); message("Course annulée : mise rendue"); }
+    else if (d.t === "fini" && bonne) arrivee(d.de, String(d.n).slice(0, 16));
+    else if (d.t === "gagne" && bonne && d.de === course.org) gagne(d.qui, String(d.nom).slice(0, 16), nombre(d.pot, 40000));
+    else if (d.t === "fourgon" && Number.isFinite(d.x) && Number.isFinite(d.z)) creerFourgon(d.f, d.x, d.z, d.de);
+    else if (F && d.f === F.id) {
+      if (d.t === "perce") F.aides.set(d.de, performance.now());
+      else if (d.t === "etat" && d.de === F.org) F.p = +d.p || 0;
+      else if (d.t === "butin" && d.de === F.org && Array.isArray(d.aides)) butin(nombre(d.part, 12000), d.aides);
+    }
+  }
+
+  const gc = gererCiel; gererCiel = function (dt) {
+    gc(dt);
+    const now = performance.now();
+    if (course && course.limite < now) { argent += course.mise; course = null; hud(); message("Course expirée : mise rendue"); }
+    if (!F) return;
+    if (now > F.fin) { retirer(F.v); F = null; return message("Le fourgon est reparti"); }
+    const pres = !joueur.voiture && !dedans && dist(joueur.pos, F.v.pos) < 7;
+    if (pres) { F.aides.set(moi(), now); message("Perçage : " + Math.floor(F.p / 30 * 100) + " %"); }
+    const actifs = [...F.aides].filter(([, t]) => now - t < 1500).map(([id]) => id);
+    if (F.org === moi()) F.p += actifs.length * dt;
+    if ((F.tick -= dt) <= 0) { F.tick = .5; if (pres) env({ t: "perce", f: F.id }); if (F.org === moi()) env({ t: "etat", f: F.id, p: F.p }); }
+    if (F.org === moi() && F.p >= 30 && actifs.length) {
+      const part = Math.round(8000 * (1 + .25 * (actifs.length - 1)) / actifs.length);
+      env({ t: "butin", f: F.id, part, aides: actifs }); butin(part, actifs);
+    }
+  };
+  const li = lieux; lieux = () => [...li(), ...(F ? [[F.v.pos, "💰", "#3dff7a"]] : [])];
+  const activites = () => ouvrir("🏁 Activités en équipe", [["💰 Braquer un fourgon blindé", lancerFourgon], ["Course en ligne : choisis la mise"],
+    ...[500, 2000, 10000].map(m => ["🏁 " + m + " $", () => proposer(m), !window.enLigne() || argent < m])], false, menuPrincipal);
+  const ou = ouvrir; ouvrir = function (titre, liste, ...r) {
+    return ou(titre, titre.startsWith("Menu ·") ? [...liste, ["🏁 Activités", activites]] : liste, ...r);
+  };
+}
+  
 Math.random = alea0;
 afficherParties();
 requestAnimationFrame(boucle);
