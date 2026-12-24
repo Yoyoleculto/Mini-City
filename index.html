@@ -480,6 +480,7 @@ function enseigne(texte, x, z, y = 11) {
 }
 // Collision cercle / immeubles : repousse la position, renvoie vrai si contact
 function collision(pos, r, ped) {
+  if (pos.x > 5e4) return false;
   if (dedans && Math.abs(pos.x - PIECE) < 60) { const t = dedans.taille - 0.8; pos.x = Math.max(PIECE-t, Math.min(PIECE+t, pos.x)); pos.z = Math.max(-t, Math.min(t, pos.z)); return false; }
   let touche = false;
   for (const b of immeubles) {
@@ -4994,7 +4995,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     if (salon && !salon.hote) { if (d.m) monde(d.m); }
     else for (const n of Array.isArray(d.pris) ? d.pris.slice(0, 40) : []) { const v = reg.get(n); if (v) { v.pris = performance.now(); if (v !== joueur.voiture && !v.mien) v.pos.x = 1e5; } }
     q.etat = d;
-    if (salon?.hote) for (const e of Array.isArray(d.deg) ? d.deg.slice(0, 30) : []) { const v = nums(e, 2) && reg.get(e[0]); if (v && e[1] > 0) abimer(v, Math.min(e[1], 150)); }
+    if (salon?.hote) for (const e of Array.isArray(d.deg) ? d.deg.slice(0, 30) : []) { const v = nums(e, 2) && reg.get(e[0]); if (v && e[1] > 0) { const c = chaleur, a = argent; abimer(v, Math.min(e[1], 150)); chaleur = c; argent = a; } }
     const pts = (Array.isArray(d.tj) ? d.tj : []).slice(-40).filter(e => nums(e, 4));
     q.tj ||= { de: d.p, p: d.p, file: [], f: 0 }; q.tj.recu = performance.now(); if (pts.length || !q.tj.recuTrajet) q.tj.recuTrajet = q.tj.recu; q.tj.file.push(...pts); if (q.tj.file.length > 60) q.tj.file.splice(0, q.tj.file.length - 20);
     const sig = k ? k + c + ty : "";
@@ -5230,7 +5231,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
       const { data, error } = await sb.rpc("mc_perso_lire", { p_id: id });
       if (error) return retour("Lance progression.sql dans Supabase");
       if (!lancement) { el("start").style.display = "none"; lancement = true; }
-      const cur = donnees(); srvId = id; appliquer({ ...(data || JSON.parse(neuf)), police: cur.police, air: cur.air }); hud();
+      const cur = donnees(); srvId = id; appliquer({ ...(data || JSON.parse(neuf)), police: cur.police, air: cur.air, etoiles: { chaleur: 0, calme: 0, recherche: 0 } }); hud();
     }
     await rafraichir(); fermer();
   }
