@@ -3780,6 +3780,10 @@ CONFIG.essence = { reservoir: 100, prix: 1, conso: 0.012, consoVitesse: 0.0045 }
 
   // ---- Mise à jour à chaque image ----
   const spots = scene.children.filter(o => o.isSpotLight);                              // phares de la voiture (partie éclairage)
+  window.etatAuto = () => { const v = joueur.voiture; return terre(v) ? [sig, +feux, +!!v.portesO, +!!v.coffreO] : 0; };
+  window.animAuto = (v, a, dt) => { if (v.moto || v.modele || !terre(v)) return; const o = ov(v), on = temps % .8 < .4, k = Math.min(1, 8 * dt);
+    for (const s of [1, -1]) o.clig[s].forEach(c => c.visible = on && (a[0] === 2 || a[0] === s)); o.route.forEach(r => r.visible = !!a[1]);
+    o.po += (!!a[2] - o.po) * k; o.co += (!!a[3] - o.co) * k; o.portes.forEach(([p, s]) => p.rotation.y = -s * 1.1 * o.po); o.coffre.rotation.x = o.co; };
   const gc = gererCiel;
   gererCiel = function (dt) {
     gc(dt);
@@ -4087,6 +4091,7 @@ CONFIG.gainsMissions.ambulance = 650;
   MISSIONS.push({ cle: "ambulance", nom: "🚑 Transport de patient", temps: 110, creer(m) {
     const a = pointRue(), g = creerHumain(0xffffff); g.position.set(a.x + 4, 0, a.z + 4); m.objets.push(g);
     return [etapeMission("Arrête-toi près du patient (en véhicule)", () => a, () => arrete(a)),
+      window.etape(["h", { x: a.x + 4, z: a.z + 4 }, "SOIGNER"]),
       etapeMission("Dépose-le à l'hôpital (zone bleue)", () => HOP.zone, () => arrete(HOP.zone), () => scene.remove(g))]; } });
 
   // ---- Ambulances : circulent, partent en intervention vers un patient, puis reprennent le trafic ----
@@ -4380,14 +4385,21 @@ Object.assign(CONFIG.gainsMissions, { pompier: 800, depannage: 700, tournee: 500
   MISSIONS.push({ cle: "pompier", nom: "🚒 Intervention pompier", temps: 150, creer() {
     const p = pointRue(); allumer(p);
     let prog = 0, last = temps;
+    let n = 7;
     const fin = etapeMission("", () => p, () => {
       const dt = Math.min(0.1, temps - last); last = temps;
-      const v = joueur.voiture, ok = !!v?.pomp && dist(v.pos, p) < 16 && Math.abs(v.vitesse) < 3;
-      prog = ok ? prog + dt : Math.max(0, prog - dt * 0.5);
-      if (ok && Math.random() < 0.6) fumee({ x: v.pos.x + Math.sin(v.angle) * 5, y: 0, z: v.pos.z + Math.cos(v.angle) * 5 }, 0x4dd8ff, 0.5);   // jet d'eau
-      return prog >= 8;
+      const fl = feu ? feu.g.children.filter(o => o.userData.ph !== undefined && o.visible) : []; n = fl.length;
+      if (!joueur.voiture && dist(joueur.pos, p) < 14) {
+        window.lance = temps + .3; mesh.rotation.y = camYaw;
+        if (entree.tir) {
+          for (const d of [2, 4, 6]) if (Math.random() < .3) fumee({ x: joueur.pos.x + Math.sin(camYaw) * d, y: -.6, z: joueur.pos.z + Math.cos(camYaw) * d }, 0x4dd8ff, .35);
+          for (const o of fl) { const x = p.x + o.position.x - joueur.pos.x, z = p.z + o.position.z - joueur.pos.z;
+            if (Math.hypot(x, z) < 9 && Math.abs(ecartAngle(Math.atan2(x, z), camYaw)) < .35 && (o.userData.vie = (o.userData.vie ?? 1) - dt * .8) <= 0) { o.visible = false; ton("interface", 250, .2, "sawtooth", .15, 90); } }
+        }
+      }
+      return !!feu && !n;
     });
-    Object.defineProperty(fin, "texte", { get: () => "Arrête le camion à moins de 16 m du feu : extinction " + Math.round(prog / 8 * 100) + " %" });
+    Object.defineProperty(fin, "texte", { get: () => "Descends, vise les flammes et maintiens TIRER : " + n + " restantes" });
     return [etapeMission("Prends un camion de pompiers à la caserne (plage ouest)", () => ({ x: -(COTE + 14), z: 75 }), () => !!joueur.voiture?.pomp),
       etapeMission("Fonce vers l'incendie", () => p, () => !!joueur.voiture?.pomp && dist(joueur.pos, p) < 40), fin];
   } });
@@ -4815,7 +4827,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   const reg = new Map(); let suivant = 1000, clefT = 0, simT = 0; const memo = {};
   voitures.forEach((v, i) => { v.nid = i; v.pos0 = v.pos.clone(); reg.set(i, v); });
   const estInvite = () => !!(canal && salon && !salon.hote), estHote = () => !!(canal && salon?.hote);
-  window.enLigne = () => !!canal;
+  window.enLigne = () => !!canal; window.mc = { sb: () => sb, user: () => user };
   const r1 = x => Math.round(x * 10) / 10;
   const genre = v => v.moto ? "moto" : v.yacht ? "yacht" : v.bateau ? "bateau" : v.vol || window.spDe(v) || (v.police ? "police" : "voiture");
   const aMoi = v => v === joueur.voiture || v.mien || (v.police && !v.vol && chaleur >= 1);
@@ -5103,10 +5115,13 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     if (!user) return menu();
     const { data: l, error } = await sb.rpc("mc_social"); if (error) return alert("Lance social.sql dans Supabase");
     const { data: moi } = await sb.rpc("mc_moi"); const { data: st } = await sb.rpc("mc_statuts");
+    const { data: vus } = await sb.rpc("mc_vu_liste");
+    const depuis = uid => { const v = (vus || []).find(x => x.uid === uid); if (!v) return ""; const m = Math.max(1, Math.round((Date.now() - new Date(v.vu)) / 60000));
+      return " · vu il y a " + (m < 60 ? m + " min" : m < 1440 ? Math.round(m / 60) + " h" : Math.round(m / 1440) + " j"); };
     const L = [["Ton pseudo : " + (moi || pseudo())], ["➕ Ajouter un ami", async () => { const [n] = await saisir("Ajouter un ami", [["Pseudo exact"]]); const r = await rpc("mc_ami_ajouter", { p_pseudo: n }); if (r) alert(r); amis(); }]];
     for (const a of l) {
       const e = (st || []).find(x => x.uid === a.uid) || { statut: "off" };
-      const [rond, txt] = { solo: ["🔵", "partie perso"], multi: ["🟢", e.nom], veille: ["🟠", "en veille"], menu: ["🟣", "dans un menu"] }[e.statut] || ["⚪", "hors ligne"];
+      const [rond, txt] = { solo: ["🔵", "partie perso"], multi: ["🟢", e.nom], veille: ["🟠", "en veille"], menu: ["🟣", "dans un menu"] }[e.statut] || ["⚪", "hors ligne" + depuis(a.uid)];
       L.push([rond + " " + a.pseudo + " · " + (a.etat === "recu" ? "demande d'ami" : a.etat === "envoye" ? "en attente" : a.invite ? "t'invite !" : txt), () => ficheAmi(a)]);
     }
     ouvrir("🤝 Amis", L, false, lancement ? menuPrincipal : undefined);
@@ -5190,9 +5205,11 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     if (salon.srv) {
       const { data, error } = await sb.rpc("mc_srv_ping", { p_id: salon.id }); if (error) return;
       if (!data) return retour("Tu as été expulsé du serveur");
+      const { data: ban } = await sb.rpc("mc_j_passer", { p_id: salon.id, p_pseudo: pseudo() }); if (!salon) return;
+      if (ban) return retour("Tu es banni de ce serveur");
       const h = data.hote === user.id; if (h && !salon.hote) { lacher(); message("Tu es maintenant l'hôte"); }
       const { data: code } = await sb.rpc("mc_srv_voircode", { p_id: salon.id }); if (!salon) return; salon.code = code || undefined;
-      Object.assign(salon, { hote: h, proprio: data.proprio, droits: data.droits, membres: data.membres });
+      Object.assign(salon, { hoteId: data.hote, hote: h, proprio: data.proprio, droits: data.droits, membres: data.membres });
     } else { const { data } = await sb.rpc("mc_ping"); if (data === false) return retour("Tu n'es plus dans la partie"); }
     const { data: dons } = await sb.rpc("mc_dons_prendre"); (dons || []).forEach(recu);
   }
@@ -5208,7 +5225,21 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     await rafraichir(); if (!salon) return;
     const moi = salon.proprio === user.id, D = salon.droits || {};
     const liste = salon.srv ? salon.membres || [] : [...pairs].map(([uid, q]) => ({ uid, pseudo: q.n }));
-    ouvrir("👑 Joueurs", liste.map(m => [(m.uid === salon.proprio ? "👑 " : "") + m.pseudo, () => fiche(m, moi, D)]), false, menu);
+    ouvrir("👑 Joueurs", [...(salon.srv && (moi || D.admin || D.kick) ? [["📋 Historique et bans", historique]] : []), ...liste.map(m => [(m.uid === salon.proprio ? "👑 " : "") + m.pseudo + (m.uid === salon.hoteId || (salon.hote && m.uid === user.id) ? " (Host)" : ""), () => fiche(m, moi, D)])], false, menu);
+  }
+  const DUREES = [["1 h", 60], ["24 h", 1440], ["7 j", 10080], ["30 j", 43200], ["Définitif", 5256000]];
+  async function bannir(uid, nom, min) {
+    if ((await rpc("mc_j_ban", { p_id: salon.id, p_uid: uid, p_pseudo: nom, p_min: min })) === null) return;
+    if (min) await sb.rpc("mc_srv_action", { p_id: salon.id, p_uid: uid, p_act: "kick" });
+    await prevenir(); message(min ? nom + " banni" : nom + " débanni"); historique();
+  }
+  const choixBan = (uid, nom) => ouvrir("⏱ Bannir " + nom, DUREES.map(([t, m]) => [t, () => bannir(uid, nom, m)]), false, joueurs);
+  async function historique() {
+    const l = await rpc("mc_j_liste", { p_id: salon.id }); if (!l) return;
+    const date = d => new Date(d).toLocaleString("fr-FR");
+    ouvrir("📋 Joueurs passés", l.length ? l.map(j => { const banni = j.ban && new Date(j.ban) > new Date();
+      return [(banni ? "⛔ " : "") + j.pseudo + " · " + (banni ? "banni jusqu'au " + date(j.ban) : j.vu ? "vu le " + date(j.vu) : "jamais vu"),
+        () => banni ? bannir(j.uid, j.pseudo, 0) : choixBan(j.uid, j.pseudo), j.uid === salon.proprio || j.uid === user.id]; }) : [["Personne pour l'instant"]], false, joueurs);
   }
   function fiche(m, moi, D) {
     const act = a => async () => { await rpc("mc_srv_action", { p_id: salon.id, p_uid: m.uid, p_act: a }); await prevenir(); joueurs(); };
@@ -5217,7 +5248,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     if (estAdmin || D.admin) L.push(["💰 Argent", don("argent", null)], ["Armes"], { ligne: CONFIG.armes.slice(1).map((a, i) => [a.nom, don("arme", i + 1)]) },
       ["Objets"], { ligne: window.ITEMS.map(k => [k, don("objet", k)]) }, ["Véhicule près de lui"], { ligne: ["voiture", "moto", "bus", "pompier", "depanneuse", "ambulance", "bateau", "helico", "avion", "m0", "m1", "m2", "m3", "m4"].map(k => [window.MODELES[k]?.[0] || k, don("veh", k)]) });
     if (salon.srv && m.uid !== salon.proprio) {
-      if (moi || D.kick) L.push(["⛔ Expulser", act("kick")]);
+      if (moi || D.kick) L.push(["⛔ Expulser", act("kick")], ["⏱ Bannir temporairement", () => choixBan(m.uid, m.pseudo)]);
       if (moi || D.droits) L.push(["Droit d'expulser : " + (m.kick ? "✔" : "✖"), act("kick_d")], ["Droit de donner des droits : " + (m.droit ? "✔" : "✖"), act("droits_d")], ["Admin : " + (m.admin ? "✔" : "✖"), act("admin_d")]);
     }
     if (salon.srv && (moi || salon.hote)) L.push(["🎮 Nommer hôte", act("hote")]);
@@ -5226,7 +5257,10 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   }
   async function entrerServeur(id, code) {
     const r = await rpc("mc_srv_entrer", { p_id: id, p_code: code }); if (!r) return;
-    if (!r.ok) return alert(r.err); if (lancement && !srvId && partie) sauver();
+    if (!r.ok) return alert(r.err);
+    const { data: fin } = await sb.rpc("mc_j_passer", { p_id: id, p_pseudo: pseudo() });
+    if (fin) { await sb.rpc("mc_srv_quitter", { p_id: id }); return alert("Banni jusqu'au " + new Date(fin).toLocaleString("fr-FR")); }
+    if (lancement && !srvId && partie) sauver();
     await brancher({ ...r, srv: true, hote: r.hote === user.id });
     if (srvId !== id) {                                 // personnage propre à ce serveur, stocké en ligne
       const { data, error } = await sb.rpc("mc_perso_lire", { p_id: id });
@@ -6327,6 +6361,416 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   };
 }
   
+// ============ PARTIE 19 : ATELIER TUNING (visible en multi) ============
+{
+  const C = [null, 0xff2233, 0x2255ff, 0x2bff6a, 0xffc300, 0xff4dd2, 0x4dd8ff, 0xffffff, 0x15171c, 0xff7b00];
+  const NC = ["Aucun", "Rouge", "Bleu", "Vert", "Or", "Rose", "Cyan", "Blanc", "Noir", "Orange"];
+  const CAT = { // clé : [nom, choix, prix]
+    j: ["🛞 Jantes", NC, 400], a: ["🔥 Autocollants", ["Aucun", "Bandes", "Flammes", "Damier", "Éclair", "Numéro"], 300],
+    ac: ["Couleur autocollant", NC, 100], n: ["💡 Néon", [...NC, "Arc-en-ciel"], 800], s: ["🪽 Aileron", ["Aucun", "Sport", "GT", "Double"], 600],
+    v: ["🪟 Vitres", ["Origine", "Fumées", "Noires", "Bleues", "Or"], 250], h: ["🔦 Phares", NC, 200], f: ["💨 Fumée pneus", NC, 500], t: ["🎨 Toit", NC, 300]
+  };
+  const VIT = [null, 0x44505c, 0x0b0d10, 0x1d4e89, 0xb8901f];
+  const basic = {}, bm = c => basic[c] || (basic[c] = new THREE.MeshBasicMaterial({ color: c }));
+  const arc = new THREE.MeshBasicMaterial({ color: 0xff0000 }), suivis = new Set();
+  const propre = t => { const o = {}; for (const k in CAT) { const n = t?.[k] | 0; if (n > 0 && n < CAT[k][1].length) o[k] = n; } return o; };
+  function tuner(v) {
+    const t = propre(v.tu), sig = JSON.stringify(t);
+    if (v.tg && v.tg.parent === v.mesh && v.tsig === sig && v.tc === v.corps) return;
+    if (v.tg) v.mesh.remove(v.tg);
+    const g = v.tg = new THREE.Group(); v.tsig = sig; v.tc = v.corps;
+    const c = v.corps, W = c.scale.x, H = c.scale.y, L = c.scale.z, y = c.position.y, top = y + H / 2;
+    const b = (l, h, p, m, x, Y, z) => { const o = new THREE.Mesh(cube, typeof m === "number" ? mat(m) : m); o.scale.set(l, h, p); o.position.set(x, Y, z); g.add(o); return o; };
+    v.mesh.children.forEach(m => { if (!m.isMesh) return; const o = m.userData.o ||= m.material;
+      m.material = t.v && o === mats[0xbfe3f5] ? mat(VIT[t.v]) : t.h && o === mats[0xfff4b0] ? bm(C[t.h]) : o; });
+    if (t.j && !v.vol && !v.bateau) for (const z of v.moto ? [-.85, .85] : [-L * .32, L * .32]) for (const s of [-1, 1]) {
+      const x = s * (v.moto ? .2 : W / 2 + .3), r = v.moto ? .45 : .5;
+      for (const a of [0, Math.PI / 4]) b(.06, r, r, C[t.j], x, v.moto ? .45 : .42, z).rotation.x = a;
+    }
+    if (t.a) { const k = C[t.ac || 7], sx = W / 2 + .03;
+      for (const s of [-1, 1]) {
+        if (t.a === 1) { b(.03, H * .18, L * .9, k, s * sx, y, 0); b(W * .14, .03, L * .95, k, s * W * .18, top + .02, 0); }
+        if (t.a === 2) for (let i = 0; i < 4; i++) b(.03, H * (.6 - i * .12), L * .12, i % 2 ? 0xffc300 : k, s * sx, y, L * (.3 - i * .13));
+        if (t.a === 3) for (let i = 0; i < 10; i++) b(.03, H * .25, L * .06, k, s * sx, y + (i % 2 ? .13 : -.13) * H, L * (-.3 + i * .065));
+        if (t.a === 4) for (let i = 0; i < 3; i++) b(.03, H * .14, L * .28, k, s * sx, y + (1 - i) * H * .2, L * (1 - i) * .1).rotation.x = .25;
+        if (t.a === 5) { b(.03, H * .7, H * .7, 0xffffff, s * sx, y, 0); b(.04, H * .5, H * .14, k, s * (sx + .01), y, 0); }
+      }
+    }
+    if (t.s) { const z = -L * .46; for (const s of [-1, 1]) b(.1, t.s === 1 ? .25 : .55, .2, 0x15171c, s * W * .35, top + (t.s === 1 ? .12 : .27), z);
+      b(W * (t.s === 2 ? 1.2 : 1), .08, .5, c.material, 0, top + (t.s === 1 ? .28 : .58), z); if (t.s === 3) b(W, .08, .35, c.material, 0, top + .34, z); }
+    if (t.t) b(W * .7, .05, L * .3, C[t.t], 0, (v.mesh.children[1] ? v.mesh.children[1].position.y + v.mesh.children[1].scale.y / 2 : top) + .1, v.mesh.children[1]?.position.z || 0);
+    if (t.n) { const m = t.n === 10 ? arc : bm(C[t.n]), bas = Math.max(.12, y - H / 2 - .05);
+      for (const s of [-1, 1]) { b(.12, .08, L * .9, m, s * (W / 2 + .06), bas, 0); b(W, .08, .12, m, 0, bas, s * (L / 2 + .06)); }
+      if (!v.vol && !v.bateau) { const sol = b(W + 1.2, .02, L + .8, new THREE.MeshBasicMaterial({ color: m.color, transparent: true, opacity: .28, depthWrite: false }), 0, .08, 0); if (t.n === 10) sol.material.color = arc.color; } }
+    v.mesh.add(g); if (t.f) suivis.add(v);
+  }
+  window.tuner = tuner;
+  // ---- Atelier visitable ----
+  const Z = { x: COTE + 8, z: -85 };
+  { const x = COTE + 20; boite(scene, 14, 6, 12, 0x23262d, x, 3, Z.z); boite(scene, 15, .6, 13, 0xff4dd2, x, 6.3, Z.z);
+    boite(scene, .3, 4, 7, 0x4dd8ff, x - 7.05, 2, Z.z); boite(scene, 6, .15, 6, 0xff4dd2, Z.x, .12, Z.z);
+    enseigne("TUNING", x, Z.z, 9); immeubles.push({ x, z: Z.z, d: 7, h: 6 }); }
+  DEST.push(["🔧 Tuning", Z]);
+  const li = lieux; lieux = () => [...li(), [Z, "🔧", "#ff4dd2"]];
+  let at = null, cat = "j", ang = 0;
+  function entrer() {
+    const v = joueur.voiture;
+    if (chaleur && calme < 2) return message("Impossible : la police te voit !");
+    v.vitesse = 0; at = { v, p: v.pos.clone(), a: v.mesh.rotation.y };
+    joueur.voiture = null; mesh.visible = false;
+    dedans = { nom: "Atelier", taille: 9, type: 0, soin: 0, zone: Z };
+    interieur.clear(); const b = (l, h, p, c, x, y, z) => boite(interieur, l, h, p, c, PIECE + x, y, z);
+    b(20, .5, 20, 0x2b2f3a, 0, -.25, 0); b(20, 7, .5, 0x3b4256, 0, 3.5, 10); b(.5, 7, 20, 0x3b4256, -10, 3.5, 0); b(.5, 7, 20, 0x3b4256, 10, 3.5, 0);
+    b(6, .2, 10, 0xffc300, 0, .1, 0); for (const x of [-8, 8]) { b(1.5, 2, 3, 0xc0392b, x, 1, 6); b(.3, .3, 16, 0x4dd8ff, x, 5, 0); }
+    joueur.pos.set(PIECE, 0, -8); v.pos.set(PIECE, .25, 0); v.mesh.rotation.y = .6; v.mesh.visible = true; menu();
+  }
+  function menu() {
+    const v = at.v, [nom, l, prix] = CAT[cat], cur = v.tu?.[cat] || 0, L = [], keys = Object.keys(CAT);
+    for (let i = 0; i < keys.length; i += 3) L.push({ ligne: keys.slice(i, i + 3).map(k => [(k === cat ? "✔ " : "") + CAT[k][0], () => { cat = k; menu(); }]) });
+    L.push([nom + " : " + prix + " $ (retrait gratuit)"]);
+    for (let i = 0; i < l.length; i += 4) L.push({ ligne: l.slice(i, i + 4).map((n, j) => { const q = i + j, p = q ? prix : 0;
+      return [(q === cur ? "✔ " : "") + n, () => { argent -= p; v.tu = { ...v.tu, [cat]: q }; if (parking[v.slot]) parking[v.slot].tu = v.tu; tuner(v); hud(); menu(); }, q === cur || argent < p]; }) });
+    ouvrir("🔧 Tuning · " + argent + " $", L);
+    const P = el("pan"); P.style.left = "50%"; P.style.background = "#0b1526cc"; [...P.children].forEach(x => { x.style.flex = "none"; if (x.className === "liste") x.style.width = "96%"; });
+    camera.setViewOffset(innerWidth, innerHeight, innerWidth * .25, 0, innerWidth, innerHeight);
+  }
+  const fe = fermer; fermer = function () {
+    if (at) { const { v, p, a } = at; at = null; dedans = null; v.pos.copy(p); v.mesh.rotation.y = v.angle = a; joueur.voiture = v; joueur.pos.copy(p);
+      el("pan").style.background = el("pan").style.left = ""; camera.clearViewOffset(); }
+    fe();
+  };
+  const cs = cameraSuivi; cameraSuivi = function (dt) {
+    if (!at) return cs(dt);
+    ang += dt * .4; const d = at.v.vol || at.v.bateau ? 17 : 10;
+    camera.position.set(PIECE + Math.sin(ang) * d, 4.5, Math.cos(ang) * d); camera.lookAt(PIECE, 0, 0); arc.color.setHSL(ang % 1, 1, .55);
+  };
+  const cx = contexte; contexte = function () {
+    const v = joueur.voiture;
+    return !dedans && v && dist(v.pos, Z) < 7 && v.pos.y < 2 ? ["TUNING", entrer] : cx();
+  };
+  // ---- Conservation : garage, hangars, sauvegarde ----
+  const ss = spawnSlot; spawnSlot = function (i, p, z) { const v = ss(i, p, z); v.tu = p.tu || parking[i]?.tu; return v; };
+  const dp = deposer; deposer = function (i) { const t = joueur.voiture?.tu; dp(i); if (parking[i] && t) { parking[i].tu = t; sauver(); } };
+  const sh = spawnHangar; spawnHangar = function (h, k, p) { const v = sh(h, k, p); v.tu = p.tu; return v; };
+  const dh = deposerHangar; deposerHangar = function (h, k, i) { const t = joueur.voiture?.tu; dh(h, k, i); if (h.st[k][i] && t) { h.st[k][i].tu = t; sauver(); } };
+  const dn = donnees; donnees = () => { const d = dn(), vs = vehSauvables(); (d.vehs || []).forEach((e, k) => { if (vs[k]?.tu) e.tu = vs[k].tu; });
+    for (const h of HANGARS) for (const k in h.st) h.st[k].forEach((p, i) => { const q = d.hangars?.[h.id]?.[k]?.[i]; if (q) q.tu = p.v?.tu || p.tu; }); return d; };
+  const ap = appliquer; appliquer = function (d) { ap(d); (d.vehs || []).forEach(e => { if (!e.tu) return;
+    const v = voitures.find(w => !w.ia && !w.pnj && !w.police && Math.hypot(w.pos.x - e.x, w.pos.z - e.z) < .05); if (v) v.tu = e.tu; }); };
+  // ---- Multijoueur ----
+  let canal = null;
+  setInterval(() => {
+    const c = window.reseau?.canal(); if (!c || c === canal) return; canal = c; const s = c.send.bind(c);
+    c.send = m => { if (m.event === "s") { const d = m.payload; d.tu = joueur.voiture?.tu || 0; d.an = window.etatAuto();
+      if (d.g) d.tug = d.g.map(e => voitures.find(w => w.tu && Math.hypot(w.pos.x - e[3], w.pos.z - e[5]) < .2)?.tu || 0); } return s(m); };
+  }, 500);
+  const mo = window.objets.montrer; window.objets.montrer = (q, d) => {
+    mo(q, d); if (q.v) { q.v.an = d.an; q.v.tu = d.tu || {}; tuner(q.v); }
+    (q.g || []).forEach((o, i) => { if (o?.corps) { o.tu = d.tug?.[i] || {}; tuner(o); } });
+  };
+  let t1 = 0, t2 = 0;
+  const gc = gererCiel; gererCiel = function (dt) {
+    gc(dt); arc.color.setHSL((temps * .25) % 1, 1, .55);
+    if ((t1 -= dt) <= 0) { t1 = .5; for (const v of voitures) if (v.tu || v.tg) tuner(v); }
+    if ((t2 -= dt) > 0) return; t2 = .1;
+    for (const v of suivis) {
+      if (!v.mesh.parent) { suivis.delete(v); continue; }
+      const p = v.pos, r = v.mesh.rotation.y, d = v.av ? Math.hypot(p.x - v.av[0], p.z - v.av[1]) : 0, vire = v.av ? Math.abs(ecartAngle(r, v.av[2])) : 0;
+      v.av = [p.x, p.z, r];
+      if (v.tu?.f && !v.vol && d > .6 && d < 12 && (vire > .1 || (v === joueur.voiture && entree.saut))) fumee({ x: p.x - Math.sin(r) * 2, y: -1.2, z: p.z - Math.cos(r) * 2 }, C[v.tu.f], .6);
+    }
+  };
+}
+// ============ PARTIE 20 : HISTOIRE « LE VENIN » (22 missions) ============
+{
+  const QUI = { Y: "😠 Toi", M: "🧔 Marco", L: "👩 Léa", S: "🤓 Sami", I: "👮 Inspectrice Roy", V: "🐍 Viper" };
+  const P = { g: garage, p: planque, b: banque, a: armurerie, c: commissariat, t: tour, o: { x: DEB + 20, z: PORT.z }, m: { x: rue(1), z: rue(1) } };
+  const pt = k => typeof k === "string" ? P[k] : !Array.isArray(k) ? k : { x: rue(k[0]), z: rue(k[1]) };
+  // étapes : a aller · v en véhicule · k tuer n · b boss + n gardes · c ramasser n · h saboter · p poursuite · s semer · f fuir · d défendre (3 vagues)
+  const M = [
+    ["Le retour", "M:Ton frère Nico est mort. Les Vipères l'ont abattu.|Y:Je veux leurs noms.|M:D'abord, viens à la planque.", [["a","p"]], "L:Nico avait caché quelque chose au garage."],
+    ["L'héritage", "L:Son carnet est éparpillé près du garage.", [["c","g",3]], "Y:Une liste... des dealers des Vipères."],
+    ["Premier sang", "M:Trois guetteurs tiennent le carrefour. Prends une arme.", [["a","a"],["k",[4,6],3]], "M:Ils savent que tu es là, maintenant."],
+    ["Le messager", "S:Moi c'est Sami. Leur coursier fuit en voiture : détruis-la !", [["p",[6,5]]], "S:J'ai récupéré son téléphone."],
+    ["Écoutes", "S:Pirate leur relais radio.", [["h",[8,4]],["s"]], "S:On les entend. Le chef s'appelle Viper."],
+    ["La cargaison", "M:Leurs armes arrivent au port.", [["v","o"],["k","o",4],["c","o",4]], "Y:Ces armes sont à nous."],
+    ["Léa en danger", "L:Ils sont devant chez moi ! Vite !", [["d",[3,3],3]], "L:Merci... Nico serait fier."],
+    ["L'indic", "I:Je peux t'aider. Retrouve-moi au commissariat, discrètement.", [["a","c"],["h",[2,5]]], "I:Ce dossier prouve qu'un policier les couvre."],
+    ["Le labo", "S:Leur labo est au nord. Sabote-le et file.", [["k",[5,10],4],["h",[5,10]],["f",[5,10]]], "M:Une belle fumée noire.", ],
+    ["Le lieutenant Crotale", "M:Crotale a tiré sur Nico. Il est à toi.", [["b",[10,8],3]], "V:Crotale parle trop... Non, achève-le, je m'en moque.", ["Épargner Crotale (justice)", "L'exécuter (vengeance)"]],
+    ["Représailles", "M:Ils attaquent le garage !", [["d","g",4]], "M:On a tenu. De justesse."],
+    ["Le comptable", "S:Le comptable des Vipères s'enfuit avec les registres.", [["p",[9,9]],["c",[9,9],2]], "S:Tout leur argent passe par la banque."],
+    ["Le coffre", "S:Vide leur compte, puis sème les flics.", [["h","b"],["c","b",5],["s"],["a","p"]], "M:Viper doit être furieux."],
+    ["La taupe", "I:Le policier corrompu est escorté par les Vipères.", [["k",[3,8],4],["p",[3,8]]], "I:Je peux l'arrêter... ou tu préfères régler ça ?", ["Laisser la police agir", "Régler ça soi-même"]],
+    ["Enlèvement", "V:J'ai Marco. Viens seul.", [["v",[11,3]],["k",[11,3],5],["h",[11,3]]], "M:Tu es aussi têtu que ton frère."],
+    ["La tour", "S:Leur antenne est au pied de la tour.", [["k","t",5],["h","t"]], "S:Ils sont aveugles."],
+    ["Feu sur le convoi", "M:Deux véhicules blindés d'argent sale. Aucun ne doit passer.", [["p",[7,2]],["p",[2,9]]], "Y:Plus d'argent, plus d'armée."],
+    ["La base", "S:Ils achètent des armes près de la base militaire.", [["k",[3,2],6],["c",[3,2],4],["f",[3,2]]], "M:Il ne reste que sa garde."],
+    ["Dernière nuit", "L:S'il t'arrive quelque chose...|Y:Il ne m'arrivera rien.", [["a","p"],["d","p",4]], "M:Ils ont tout tenté. À nous."],
+    ["Les jumeaux Cobra", "M:Les deux gardes du corps de Viper.", [["b",[12,6],2],["b",[6,12],2]], "V:Viens donc me chercher."],
+    ["La traque", "S:Viper fuit ! Rattrape-le.", [["p",[8,11]],["v","o"]], "Y:Il est au port."],
+    ["Le venin", "V:Ton frère suppliait, tu sais.|Y:Tais-toi.", [["k","o",6],["b","o",5]], "V:Alors... que vas-tu faire ?", ["Le livrer à la justice", "L'achever"]],
+    ["La veuve", "I:Ce n'est pas fini. La femme de Viper, la Mygale, reprend tout.|Y:Alors je recommence.", [["a","c"],["a","p"]], "S:Elle a mis ta tête à prix."],
+    ["Chasseurs de primes", "S:Deux équipes arrivent sur toi.", [["d",[7,7],4],["d","g",3]], "Y:Il en faudra plus."],
+    ["Course clandestine", "M:Son pilote organise une course. Gagne sa confiance.", [["r",[6,4],7]], "M:Il t'a invité chez eux."],
+    ["Micro caché", "S:Pose trois micros.", [["h",[2,8],"POSER"],["h",[9,4],"POSER"],["h",[11,10],"POSER"]], "S:On entend tout."],
+    ["Le convoyeur", "S:Son argent roule. Intercepte-le.", [["p",[10,3]],["c",[10,3],6],["s"]], "L:Cet argent peut aider des gens."],
+    ["Sabotage au port", "M:Fais sauter leurs caisses.", [["h","o","PIÉGER"],["k","o",7],["f","o"]], "Y:Plus de port pour elle."],
+    ["Léa enlevée", "V:Ta petite Léa est avec moi.|Y:Touche-la et je brûle la ville.", [["r",[9,6],5],["b",[13,9],5]], "L:Je savais que tu viendrais."],
+    ["Protéger l'inspectrice", "I:Ils encerclent le commissariat !", [["d","c",5]], "I:Je vous dois la vie."],
+    ["Les preuves", "I:Trois dossiers, trois planques ennemies.", [["k",[1,9],5],["c",[1,9],1],["k",[12,2],5],["c",[12,2],1],["a","c"]], "I:Le maire est dans le coup."],
+    ["Le maire", "I:Le maire veut fuir avec sa garde.", [["p",[5,5]],["b",[5,5],4]], "I:Il parlera... si tu le laisses vivre.", ["Le remettre à la police", "Le faire taire"]],
+    ["L'usine", "S:Son usine d'armes. Détruis les trois machines.", [["k",[13,13],8],["h",[13,13],"DÉTRUIRE"],["h",[12,13],"DÉTRUIRE"],["h",[13,12],"DÉTRUIRE"],["f",[13,13]]], "M:Elle n'a plus rien."],
+    ["Siège de la planque", "M:Elle joue son va-tout. Tiens bon.", [["d","p",6],["d","p",7]], "L:C'est le moment d'en finir."],
+    ["Contre la montre", "S:Une bombe en ville ! Désamorce.", [["r",[4,9],4],["h",[4,9],"DÉSAMORCER"]], "S:À trois secondes près."],
+    ["La Mygale", "V:Mon mari était faible. Pas moi.", [["p",[8,8]],["k","t",8],["b","t",7]], "Y:C'est terminé.", ["La laisser à l'inspectrice", "En finir"]]
+  ];
+  let H = { n: 0, sang: 0 }, cine = null, objs = [], act = null, lab = "";
+  // ---- Cinématique + dialogues ----
+  const ui = document.createElement("div"); ui.style.cssText = "position:fixed;inset:0;z-index:9;display:none;flex-direction:column;justify-content:space-between";
+  ui.innerHTML = "<div style='height:11vh;background:#000'></div><div style='background:#000e;padding:14px;text-align:center;min-height:30vh'><b style='color:#ffd23f;font-size:20px'></b><p style='margin:10px;font-size:18px'></p><div></div></div>"; document.body.append(ui);
+  const [nomEl, txtEl, btEl] = ui.lastChild.children;
+  function scene2(texte, lieu, fin, choix) {
+    const l = texte.split("|").map(s => [QUI[s[0]], s.slice(2)]); let i = 0, anim;
+    cine = { p: lieu, a: 0 }; pause = true; entree.tir = entree.appui = false; ui.style.display = "flex"; document.exitPointerLock?.();
+    const btn = (t, f) => { const b = document.createElement("button"); b.className = "mini"; b.style.cssText = "position:static;margin:4px;font-size:16px"; b.textContent = t; b.onclick = f; btEl.append(b); };
+    const out = c => { clearInterval(anim); cine = null; ui.style.display = "none"; pause = false; fin(c); };
+    const voir = () => {
+      clearInterval(anim); btEl.textContent = ""; const [qui, t] = l[i]; nomEl.textContent = qui; let k = 0;
+      anim = setInterval(() => { txtEl.textContent = t.slice(0, ++k); if (k >= t.length) clearInterval(anim); }, 22);
+      if (i < l.length - 1) btn("Suite ▶", () => { i++; voir(); }); else if (choix) choix.forEach((c, n) => btn(c, () => out(n))); else btn("▶ Continuer", () => out(0));
+    };
+    voir();
+  }
+  const cs = cameraSuivi; cameraSuivi = function (dt) {
+    if (!cine) return cs(dt);
+    cine.a += dt * .25; const p = cine.p;
+    camera.position.set(p.x + Math.sin(cine.a) * 16, 9, p.z + Math.cos(cine.a) * 16); camera.lookAt(p.x, 2, p.z);
+  };
+  const fe = fermer; fermer = function () { if (!cine) fe(); };
+  // ---- Ennemis, objets, étapes ----
+  function gang(c, n, boss) {
+    return Array.from({ length: n + (boss ? 1 : 0) }, (_, i) => {
+      const chef = boss && !i, g = creerHumain(chef ? 0x111111 : 0x1f7a2e), a = i * 2.4;
+      g.u.arme.visible = g.u.tenu = true; if (chef) g.scale.setScalar(1.4);
+      g.position.set(c.x + Math.sin(a) * (3 + i % 3 * 2), 0, c.z + Math.cos(a) * (3 + i % 3 * 2)); collision(g.position, .6, true);
+      const p = { mesh: g, pos: g.position, cible: true, fixe: true, gang: true, pv: chef ? 600 : 70, mort: 0, peur: 0, bx: 0, bz: 0, coin: 0, sens: 1, t: 1 + Math.random() };
+      pietons.push(p); objs.push(p); return p;
+    });
+  }
+  const tp = tuerPieton; tuerPieton = function (p) { const c = chaleur; tp(p); if (p.gang) { p.hs = true; chaleur = c; } };
+  function etape([type, ou, n]) {
+    const c = ou ? pt(ou) : planque; let e, txt = "";
+    const fin = (but, ok, debut) => (e = etapeMission("", but, ok, debut), Object.defineProperty(e, "texte", { get: () => txt }), e);
+    if (type === "a" || type === "v") { txt = type === "a" ? "Rejoins le repère" : "Rejoins le repère en véhicule"; return fin(() => c, () => type === "a" ? atteint(c, 7) : enVoiture(c)); }
+    if (type === "k" || type === "b" || type === "d") { let l = [], w = type === "d" ? 3 : 1;
+      const vague = () => l = gang(c, n, type === "b");
+      return fin(() => l.find(p => !p.hs)?.pos || c, () => {
+        const r = l.filter(p => !p.hs);
+        txt = (type === "b" ? "Abats le chef et ses gardes" : type === "d" ? "Défends la position (vague " + (4 - w) + "/3)" : "Élimine les Vipères") + " : " + r.length;
+        if (r.length || !l.length) return false; if (--w <= 0) return true; vague(); return false;
+      }, vague); }
+    if (type === "c") { let l = [];
+      return fin(() => l.find(o => !o.pris)?.mesh.position || c, () => {
+        for (const o of l) if (!o.pris) { o.mesh.rotation.y += .04; if (!joueur.voiture && dist(joueur.pos, o.mesh.position) < 2.5) { o.pris = true; scene.remove(o.mesh); ton("interface", 900, .1); } }
+        const r = l.filter(o => !o.pris).length; txt = "Ramasse à pied : " + (n - r) + "/" + n; return l.length && !r;
+      }, () => { l = Array.from({ length: n }, (_, i) => { const m = boite(scene, .9, .9, .9, 0xffd23f, c.x + Math.sin(i * 2.2) * 6, .8, c.z + Math.cos(i * 2.2) * 6); collision(m.position, .8); const o = { mesh: m }; objs.push(o); return o; }); }); }
+    if (type === "h") { let q = 0, t = temps;
+      return fin(() => c, () => {
+        const pres = !joueur.voiture && atteint(c, 6); q = Math.max(0, q - (temps - t) * 8); t = temps;
+        if (pres) lab = typeof n === "string" ? n : "SABOTER", act = () => { q += 9; ton("interface", 300 + q * 6, .05); fumee({ x: c.x, y: 0, z: c.z }, 0xff7b00, .4); };
+        txt = pres ? "Tape vite le bouton ! " + Math.min(100, Math.round(q)) + " %" : "Va au point indiqué (à pied)"; return q >= 100;
+      }); }
+    if (type === "p") { let v;
+      return fin(() => v ? v.pos : c, () => { txt = "Détruis le véhicule en fuite (tirs, chocs) : " + Math.round(v.pv / CONFIG.pvVoiture * 100) + " %"; return v.epave; },
+        () => { v = creerVoiture(0x1f7a2e, false, 1); placer(v); for (let i = 0; i < 40 && (dist(v.pos, c) > 90); i++) placer(v); v.mien = true; voitures.push(v); objs.push({ v }); }); }
+    if (type === "r") { let k = 0, q = c; const l = Array.from({ length: n }, () => q = pointRue(q));
+      return fin(() => l[k] || c, () => { txt = "Passe les points en véhicule : " + k + "/" + n; if (enVoiture(l[k])) { k++; ton("interface", 900, .1); } return k >= n; }); }
+    if (type === "s") return fin(() => planque, () => { txt = "Sème la police (ou rejoins la planque)"; return chaleur < 1; }, () => { chaleur = 3; calme = 0; });
+    return fin(() => c, () => { txt = "Fuis la zone : " + Math.round(dist(joueur.pos, c)) + "/90 m"; return dist(joueur.pos, c) > 90; });
+  }
+  function jouer() {
+    const i = H.n, [nom, intro, et] = M[i]; if (mission) finMission(false);
+    if (dedans) return message("Sors d'abord");
+    fermer(); CONFIG.gainsMissions["hist"] = 300 + i * 150;
+    scene2(intro, pt(et[0][1] || "p"), () => lancerMission({ cle: "hist", nom, temps: 300, creer: () => et.map(etape) }));
+  }
+  const fm = finMission; finMission = function (r) {
+    const m = mission; fm(r); if (!m || !["hist", "job"].includes(m.def.cle)) return;
+    for (const o of objs) { if (o.v) { if (o.v !== joueur.voiture) retirer(o.v); } else { scene.remove(o.mesh); const k = pietons.indexOf(o); if (k >= 0) pietons.splice(k, 1); } }
+    objs = []; act = null; if (!r || m.def.cle === "job") return;
+    const i = H.n, [, , , outro, choix] = M[i];
+    scene2(outro, joueur.pos.clone(), c => {
+      if (choix) H.sang += c; H.n++; sauver();
+      if (H.n < M.length) return message("📖 Mission " + (H.n + 1) + "/" + M.length + " débloquée");
+      const [fin, bonus] = H.sang <= 1 ? ["L:Tu as choisi la justice. La ville respire enfin.", 30000] : H.sang >= 4 ? ["M:Les Vipères ne sont plus. La ville a un nouveau roi : toi.|L:Je ne te reconnais plus.", 30000] : ["L:Vengé, mais pas perdu. Nico peut reposer.", 20000];
+      scene2(fin, joueur.pos.clone(), () => { argent += bonus; hud(); sauver(); message("🏆 FIN · +" + bonus + " $"); });
+    }, choix);
+  };
+  const gm = gererMission; gererMission = function (dt) { act = null; gm(dt);
+    for (const p of objs) if (p.gang && !p.hs) { const d = dist(p.pos, joueur.pos); p.peur = 0;
+      if (d < 30 && ligneDeVue(p.pos, joueur.pos)) { const a = Math.atan2(joueur.pos.x - p.pos.x, joueur.pos.z - p.pos.z); p.mesh.rotation.y = a;
+        if ((p.t -= dt) <= 0) { p.t = 1.6; p.mesh.u.tir = .4; const q = a + hasard(-.12, .12); tirer(p.pos.x + Math.sin(q), 1.4, p.pos.z + Math.cos(q), q, 4, true); } } }
+  };
+  const cx = contexte; contexte = function () { return act && mission ? [lab, act] : cx(); };
+  function menuHistoire() {
+    const i = H.n, L = [[i < M.length ? "▶ " + (i + 1) + ". " + M[i][0] + " (+" + (300 + i * 150) + " $)" : "🏆 Histoire terminée", jouer, i >= M.length]];
+    M.slice(0, i).forEach((m, k) => L.push(["✅ " + (k + 1) + ". " + m[0]]));
+    if (i >= M.length) L.push(["↺ Recommencer l'histoire", () => { H = { n: 0, sang: 0 }; sauver(); menuHistoire(); }]);
+    ouvrir("📖 Le Venin · " + i + "/" + M.length, L, false, menuPrincipal);
+  }
+  const x = () => [1 + Math.random() * 12 | 0, 2 + Math.random() * 11 | 0];
+  const JOBS = [["🗑 Éboueur", 500, () => [["c", x(), 6], ["c", x(), 6], ["a", "g"]]], ["🔧 Réparateur de réseau", 600, () => [1, 2, 3].map(() => ["h", x(), "RÉPARER"])],
+    ["🌿 Jardinier", 450, () => [["h", x(), "TAILLER"], ["c", x(), 5], ["h", x(), "TONDRE"]]], ["🎯 Chasseur de primes", 900, () => [["p", x()], ["b", x(), 3]]],
+    ["🍕 Livreur de pizzas", 550, () => [["c", "a", 3], ["r", x(), 4]]], ["🛡 Agent de sécurité", 700, () => [["d", x(), 3]]]];
+  const metiers = () => ouvrir("💼 Métiers", JOBS.map(([nom, gain, f]) => [nom + " : " + gain + " $", () => {
+    if (dedans) quitterMaison(); if (mission) finMission(false); CONFIG.gainsMissions.job = gain; lancerMission({ cle: "job", nom, temps: 240, creer: () => f().map(etape) }); }]), false, menuPrincipal);
+  window.metiers = metiers; window.etape = etape;
+  const ou = ouvrir; ouvrir = function (titre, liste, ...r) { return ou(titre, titre.startsWith("Menu ·") ? [["💼 Métiers", metiers], ["📖 Histoire " + H.n + "/" + M.length, menuHistoire, false, "background:#8c2f39;font-size:18px"], ...liste] : liste, ...r); };
+  const dn = donnees; donnees = () => ({ ...dn(), histoire: H });
+  const ap = appliquer; appliquer = function (d) { if (mission) finMission(false); ap(d); H = { n: 0, sang: 0, ...d.histoire }; };
+}
+
+// ============ PARTIE 21 : CASINO, INTÉRIEURS, CHAT TITRE, ANIMATIONS MULTI ============
+{
+  // ---- Casino ----
+  let mise = 50, timer = 0;
+  const stop = () => { clearInterval(timer); timer = 0; };
+  const payer = () => { if (argent < mise) { message("Pas assez d'argent"); return false; } stop(); argent -= mise; hud(); return true; };
+  const gain = (k, txt) => { const g = Math.round(mise * k); argent += g; hud(); ton("interface", g ? 1100 : 180, .3); return txt + (g ? " · +" + g + " $" : " · perdu"); };
+  const ecran = (titre, L) => ouvrir(titre, [...L, ["Mise : " + mise + " $ · solde " + argent + " $"]], false, casino);
+  const casino = () => { stop(); ouvrir("🎰 Casino · " + argent + " $", [{ ligne: [50, 200, 1000, 5000].map(m => [(m === mise ? "✔ " : "") + m + " $", () => { mise = m; casino(); }]) },
+    ["🎰 Machine à sous", () => sous("🍒 🍋 🔔")], ["🎡 Roulette", () => roulette("Fais ton choix")], ["🃏 Blackjack", () => bj()], ["🔼 Plus ou moins", () => plus()], ["🚀 Crash", () => crash()]]); };
+  const vivant = () => el("pan").style.display !== "none";
+  function sous(t) { ecran(t, [["▶ Lancer (paire ×1,5 · triple ×12)", () => {
+    if (timer || !payer()) return; const S = ["🍒", "🍋", "🔔", "⭐", "💎", "7️⃣"], r = [choix(S), choix(S), choix(S)], h = el("pan").querySelector("h2"); let n = 0;
+    timer = setInterval(() => { n++; h.textContent = r.map((x, i) => n > 8 + i * 6 ? x : choix(S)).join(" "); ton("interface", 600, .03);
+      if (n > 21) { stop(); const d = new Set(r).size; if (vivant()) sous(gain(d === 1 ? 12 : d === 2 ? 1.5 : 0, r.join(" "))); } }, 80); }]]); }
+  function roulette(t) { const jouer = (ok, k) => () => { if (!payer()) return; const n = Math.random() * 37 | 0, rouge = n && n % 2; roulette(gain(ok(n, rouge) ? k : 0, n + (n ? rouge ? " 🔴" : " ⚫" : " 🟢"))); };
+    ecran(t, [{ ligne: [["🔴 ×2", jouer((n, r) => r, 2)], ["⚫ ×2", jouer((n, r) => n && !r, 2)], ["1-12 ×3", jouer(n => n > 0 && n < 13, 3)], ["13-24 ×3", jouer(n => n > 12 && n < 25, 3)], ["25-36 ×3", jouer(n => n > 24, 3)], ["🟢 0 ×36", jouer(n => !n, 36)]] }]); }
+  const carte1 = () => Math.min(10, 1 + Math.random() * 13 | 0);
+  const total = m => { const t = m.reduce((a, b) => a + b, 0); return m.includes(1) && t < 12 ? t + 10 : t; };
+  function bj(m, c, fin) {
+    if (!m) return ecran("🃏 Blackjack", [["▶ Distribuer", () => payer() && bj([carte1(), carte1()], [carte1()])]]);
+    const rester = () => { while (total(c) < 17) c.push(carte1()); const a = total(m), b = total(c); bj(m, c, gain(b > 21 || a > b ? 2 : a === b ? 1 : 0, a + " contre " + b)); };
+    ecran(fin || "Toi " + total(m) + " · Croupier " + total(c), [["Tes cartes : " + m.join(" ")], ...(fin ? [["↺ Rejouer", () => bj()]] :
+      [["➕ Tirer", () => { m.push(carte1()); total(m) > 21 ? bj(m, c, gain(0, "Sauté : " + total(m))) : bj(m, c); }], ["✋ Rester", rester]])]);
+  }
+  function plus(v, k, fin) {
+    if (!v) return ecran(fin || "🔼 Plus ou moins", [["▶ Commencer", () => payer() && plus(1 + Math.random() * 13 | 0, 1)]]);
+    const p = sens => () => { const n = 1 + Math.random() * 13 | 0; (n - v) * sens > 0 ? plus(n, k * .95 * 13 / (sens > 0 ? 13 - v : v - 1)) : plus(0, 0, "C'était " + n + " · perdu"); };
+    ecran("Carte : " + v + " (sur 13)", [["🔼 Plus haut" + (v < 13 ? " ×" + (12.35 / (13 - v)).toFixed(2) : ""), p(1), v === 13], ["🔽 Plus bas" + (v > 1 ? " ×" + (12.35 / (v - 1)).toFixed(2) : ""), p(-1), v === 1], ["💰 Encaisser ×" + k.toFixed(2), () => plus(0, 0, gain(k, "Encaissé")), k === 1]]);
+  }
+  function crash(t) {
+    ecran(t || "🚀 Crash : encaisse avant l'explosion", [["▶ Décoller", () => {
+      if (!payer()) return; let k = .2; const max = Math.random() < .15 ? .2 + Math.random() * .8 : 1 / (1 - Math.random());
+      ecran("🚀 En vol", [["💰 Encaisser", () => { stop(); crash(gain(k, "Encaissé à ×" + k.toFixed(2))); }]]);
+      const h = el("pan").querySelector("h2");
+      timer = setInterval(() => { if (!vivant()) return stop(); k *= 1.06; h.textContent = "🚀 ×" + k.toFixed(2); ton("interface", 300 + k * 60, .04, "sine", .1);
+        if (k >= max) { stop(); crash("💥 Explosion à ×" + k.toFixed(2)); } }, 130); }]]);
+  }
+  const fe = fermer; fermer = function () { stop(); fe(); };
+  // ---- Intérieurs ----
+  function entrer(S) {
+    if (chaleur && calme < 2) return message("Impossible : la police te voit !");
+    dedans = { nom: S.nom, taille: S.t, type: 0, soin: 0, zone: S.zone, salle: [] }; interieur.clear();
+    const t = S.t, b = (l, h, p, c, x, y, z) => boite(interieur, l, h, p, c, PIECE + x, y, z);
+    b(t * 2, .5, t * 2, S.sol, 0, -.25, 0); b(t * 2, 4, .5, S.mur, 0, 2, t); for (const x of [-t, t]) b(.5, 4, t * 2, S.mur, x, 2, 0); b(3, .05, 1.4, 0x2bb34a, 0, .03, 1.5 - t);
+    const poste = (x, z, label, f, col) => { b(3, 1.2, 1.4, col, x, .6, z); b(1, .8, .2, 0x4dd8ff, x, 1.7, z); dedans.salle.push({ x, z, label, f }); };
+    S.f(b, poste); joueur.pos.set(PIECE, 0, 3 - t); joueur.vy = 0;
+  }
+  const garage_ = (b, k, x, z) => { const v = window.FAB[k](); scene.remove(v.mesh); interieur.add(v.mesh); v.mesh.position.set(PIECE + x, .2, z); v.mesh.rotation.y = Math.PI + .5; b(4, .2, 6, 0x333945, x, .1, z); };
+  function acheterV(nom, prix, t, sp) {
+    ouvrir(nom + " · " + argent + " $", [["✅ Acheter : " + prix + " $", () => {
+      const i = parking.findIndex((p, i) => !p && placeNormale(i)); if (i < 0) return message("Garage plein");
+      argent -= prix; parking[i] = { sp, c: choix(CONFIG.garage.couleurs)[1], t, mods: {}, pv: CONFIG.pvVoiture }; hud(); sauver(); fermer(); message(nom + " livrée à ton garage"); }, argent < prix]]);
+  }
+  const SALLES = [
+    { nom: "Casino", t: 14, zone: { x: -(COTE + 8), z: 120 }, sol: 0x6b1020, mur: 0x2b0a3d, f: (b, p) => {
+      for (const [x, z] of [[-10, -2], [-10, 6], [0, 9], [10, 6], [10, -2]]) p(x, z, "JOUER", casino, 0x1f7a4d);
+      for (let x = -12; x <= 12; x += 3) b(.5, .5, .2, x % 2 ? 0xffd23f : 0xff4dd2, x, 3.4, 13.6); } },
+    { nom: "Concession", t: 19, zone: { x: CONC.x, z: COTE + 5 }, sol: 0xd9d2c3, mur: 0xe9e4d8, f: (b, p) => {
+      [["Berline"], ["SUV"], ["Sportive"], ...Object.entries(window.MODELES).map(([k, m]) => [m[0], k, m[1], m[2]])].forEach(([nom, sp, prix, ty], i) => {
+        const x = -13.5 + (i % 4) * 9, z = -6 + (i / 4 | 0) * 10, t = sp ? ty : i, px = sp ? prix : CONC_PRIX.voiture[i];
+        if (sp) garage_(b, sp, x, z); else { const v = creerVoiture(0xe63946, false, i); scene.remove(v.mesh); interieur.add(v.mesh); v.mesh.position.set(PIECE + x, .2, z); }
+        dedans.salle.push({ x, z: z - 3.5, label: nom + " " + px + " $", f: () => acheterV(nom, px, t, sp) }); });
+      p(0, 17, "AUTRES", menuConcession, 0xe63946); } },
+    { nom: "Caserne", t: 12, zone: { x: -(COTE + 8), z: 75 }, sol: 0x555b66, mur: 0xc0392b, f: (b, p) => { garage_(b, "pompier", -6, 3);
+      p(5, 8, "MISSION", () => lancer("pompier"), 0xc0392b); } },
+    { nom: "Dépôt bus", t: 12, zone: { x: COTE + 23, z: 105 }, sol: 0x555b66, mur: 0xffc300, f: (b, p) => { garage_(b, "bus", -6, 3); p(5, 8, "SERVICE", () => lancer("bus"), 0xffc300); } },
+    { nom: "Dépannage", t: 12, zone: { x: COTE + 9, z: -44 }, sol: 0x555b66, mur: 0xffa000, f: (b, p) => { garage_(b, "depanneuse", -6, 3); p(5, 8, "MISSION", () => lancer("depannage"), 0xffa000); } }
+  ];
+  function lancer(cle) { quitterMaison(); lancerMission(MISSIONS.find(m => m.cle === cle)); }
+  for (const [x, z, nom, col] of [[-(COTE + 20), 120, "CASINO", 0x8e44ad], [COTE + 28, 105, "BUS", 0xffc300]]) {
+    boite(scene, 5 + (x < 0) * 8, 6, 11, col, x, 3, z); enseigne(nom, x, z, 9); immeubles.push({ x, z, d: x < 0 ? 6 : 2.5, h: 6 }); }
+  boite(scene, 6, .15, 6, 0xffd23f, -(COTE + 8), .12, 120);
+  DEST.push(["🎰 Casino", SALLES[0].zone]);
+  const li = lieux; lieux = () => [...li(), [SALLES[0].zone, "🎰", "#ff4dd2"]];
+  const cx = contexte; contexte = function () {
+    const p = joueur.pos;
+    if (dedans?.salle) {
+      const x = p.x - PIECE, q = dedans.salle.find(q => Math.hypot(x - q.x, p.z - q.z) < 3);
+      return q ? [q.label, q.f] : p.z < 5 - dedans.taille && Math.abs(x) < 4 ? ["SORTIR", quitterMaison] : null;
+    }
+    const S = !dedans && !joueur.voiture && SALLES.find(S => dist(p, S.zone) < 4.5);
+    return S ? ["ENTRER : " + S.nom, () => entrer(S)] : cx();
+  };
+  // ---- Lance à incendie : pas de tir pendant l'arrosage ----
+  const tj = tirJoueur; tirJoueur = function () { if (!(window.lance > temps)) tj(); };
+  // ---- Chat depuis l'écran titre ----
+  const bt = document.createElement("button"); bt.id = "importer3"; bt.textContent = "💬 CHAT";
+  bt.style.cssText = "font-size:18px;font-weight:900;padding:10px 30px;border:0;border-radius:30px;background:#1769aa;color:#fff";
+  bt.onclick = () => { const c = [...document.querySelectorAll("button.mini")].find(b => b.textContent.startsWith("💬"));
+    document.querySelector("input[placeholder^='Message']").parentElement.style.zIndex = 12; c?.onclick(); };
+  el("jouer").after(bt);
+  // ---- Multi : hélices et gyrophares des autres joueurs ----
+  const anim = new Set(), mo = window.objets.montrer;
+  window.objets.montrer = (q, d) => { mo(q, d); if (q.v) anim.add(q.v); };
+  const gc = gererCiel; gererCiel = function (dt) {
+    gc(dt);
+    for (const v of anim) { if (!v.mesh.parent) { anim.delete(v); continue; }
+      if (v.rotor) v.rotor.rotation[v.vol === "avion" ? "z" : "y"] += dt * 40;
+      if (Array.isArray(v.an)) window.animAuto(v, v.an, dt);
+      if (v.lu) { const ph = temps % .5 < .25; v.lu[0].visible = ph; v.lu[1].visible = !ph; } }
+  };
+}
+
+// ============ PARTIE 22 : AIDE ============
+{
+  const AIDE = {
+    "🎮 Contrôles": ["Tactile : joystick pour bouger, glisse l'écran pour regarder, bouton orange pour l'action du lieu.", "Clavier : ZQSD, Espace (saut/frein), F (véhicule), E (action), Maj (sprint/nitro), Tab (armes), P (menu), M (carte).", "Voiture : H klaxon, J/L clignotants, I warning, U feux de route, O portes, Y coffre."],
+    "💰 Argent et niveaux": ["Gagne avec les missions, métiers, l'histoire, les coffres, les DAB, la pêche et les défis.", "Gagner de l'argent donne de l'XP ; chaque niveau et succès rapporte une prime. La banque protège ton argent de l'amende."],
+    "📖 Histoire": ["Menu → Histoire. Suis le repère jaune et le texte en haut.", "SABOTER/POSER : reste à pied sur le point et tape vite le bouton.", "Poursuite : détruis le véhicule avec tirs ou chocs. Tes choix changent la fin."],
+    "🎯 Missions": ["Menu → Missions : suis le repère avant la fin du chrono.", "Pompier : prends le camion, va au feu, descends, vise et maintiens TIRER.", "Ambulance : arrête-toi près du patient, descends, tape SOIGNER, remonte et va à l'hôpital.", "Dépannage : ACCROCHER la voiture derrière la dépanneuse puis va au garage."],
+    "💼 Métiers": ["🗑 Éboueur : ramasse les 2 tas de 6 sacs à pied, puis va au garage.", "🔧 Réparateur : 3 bornes, tape vite RÉPARER à chacune.", "🌿 Jardinier : TAILLER, ramasser 5 déchets, puis TONDRE.", "🎯 Chasseur de primes : détruis le véhicule, puis abats le chef et ses gardes.", "🍕 Pizza : prends 3 pizzas à l'armurerie puis passe les 4 points en véhicule.", "🛡 Sécurité : survis aux 3 vagues."],
+    "🎰 Casino": ["Plage ouest. Choisis la mise puis un jeu.", "Machine à sous : paire ×1,5, triple ×12.", "Roulette : rouge/noir ×2, douzaine ×3, zéro ×36.", "Blackjack : approche 21 sans dépasser, bats le croupier.", "Plus ou moins : plus le pari est risqué, plus il paie. Encaisse avant de perdre ; égalité = perdu.", "Crash : démarre à ×0,2. Encaisser sous ×1 fait perdre une partie de la mise ; la fusée peut exploser à tout moment."],
+    "🚗 Véhicules": ["Garage (violet) : réparer, peindre, améliorer, garer, vendre.", "Concession : entre et approche-toi d'une voiture pour l'acheter ; le bornier du fond vend le reste.", "Station : bouton ESSENCE. Remorque : ATTELER, puis CHARGER un bateau."],
+    "🔧 Tuning": ["Zone rose sur la plage est, en véhicule.", "Jantes, autocollants, néon, aileron, vitres, phares, fumée, toit."],
+    "🚓 Police et armée": ["Cache-toi (benne, buisson, planque) ou change de plaques au garage pour perdre tes étoiles.", "Rester immobile près d'un policier = arrestation. 6 étoiles : l'armée."],
+    "🔫 Armes et banque": ["Armurerie pour acheter armes et munitions.", "Braquage : arme chargée, évite les lasers, perce le coffre, prends les sacs, rapporte-les à la planque."],
+    "🎣 Pêche": ["En bateau au large : PÊCHER, FERRER quand ça mord, tape pour remonter. Vente au port."],
+    "🏠 Maisons et objets": ["Achète une maison sur sa case rose : dormir soigne, le PC sauvegarde, meubles au magasin.", "Commerces et centre commercial : objets dans le Sac. Hôpital pour te soigner."],
+    "🎡 Loisirs": ["Fête foraine dès 19 h, métro et bus pour voyager, animaux à caresser, étoiles secrètes."],
+    "🌐 Multijoueur": ["Menu → En ligne : serveur ou partie entre amis.", "Amis : statut, invitation, dernière connexion, messages.", "Serveur → Joueurs : expulser, bannir, historique (selon tes droits).", "Activités : course avec mise et fourgon blindé à percer."]
+  };
+  const ui = document.createElement("div"); ui.style.cssText = "position:fixed;inset:0;z-index:30;display:none;flex-direction:column;align-items:center;gap:8px;overflow:auto;padding:16px;background:#0b1526f5";
+  const bt = document.createElement("button"); bt.className = "mini"; bt.textContent = "❓"; bt.style.cssText = "right:calc(min(140px,28vh) + 22px);z-index:29;font-size:18px";
+  document.body.append(ui, bt); let avant = false;
+  const ferme = () => { ui.style.display = "none"; pause = avant; };
+  function page(k) {
+    ui.textContent = "";
+    const add = (tag, t, f) => { const e = document.createElement(tag); e.textContent = t; e.style.cssText = "width:min(520px,94vw);flex:none;" + (f ? "padding:12px;border-radius:10px;border:2px solid #fff;background:#24385a;color:#fff;font-weight:700" : "line-height:1.4"); if (f) e.onclick = f; ui.append(e); };
+    add("h2", k || "❓ Aide");
+    if (k) { AIDE[k].forEach(t => add("p", t)); add("button", "← Retour", () => page()); } else Object.keys(AIDE).forEach(n => add("button", n, () => page(n)));
+    add("button", "✖ Fermer", ferme); ui.scrollTop = 0;
+  }
+  bt.onclick = () => { if (ui.style.display !== "none") return ferme(); avant = pause; pause = true; entree.tir = entree.appui = false; document.exitPointerLock?.(); ui.style.display = "flex"; page(); };
+  addEventListener("keydown", e => { if (ui.style.display === "none") return; e.stopImmediatePropagation(); if (e.code === "Escape") ferme(); }, true);
+  // dernière connexion
+  const vu = () => { const m = window.mc; if (!document.hidden && m?.user()) m.sb().rpc("mc_vu_ping").then(() => {}); };
+  setTimeout(vu, 5000); setInterval(vu, 60000);
+}
+
 Math.random = alea0;
 afficherParties();
 requestAnimationFrame(boucle);
