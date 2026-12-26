@@ -5390,7 +5390,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   const bulles = new Map(); let tape = 0;
   function bulle(id, texte) {
     if (!id || !(id === user?.id || pairs.has(id))) return;
-    const old = bulles.get(id); if (old) scene.remove(old.s);
+    const old = bulles.get(id); if (old) { scene.remove(old.s); old.s.material.map.dispose(); old.s.material.dispose(); }
     const c = document.createElement("canvas"); c.width = 512; c.height = 96; const g = c.getContext("2d"), t = texte.length > 34 ? texte.slice(0, 33) + "…" : texte;
     g.font = "bold 30px sans-serif"; const w = Math.min(500, g.measureText(t).width + 40);
     g.fillStyle = "#fff"; g.fillRect(256 - w / 2, 8, w, 60); g.beginPath(); g.moveTo(240, 68); g.lineTo(272, 68); g.lineTo(256, 92); g.fill(); g.fillStyle = "#111"; g.textAlign = "center"; g.fillText(t, 256, 49);
@@ -5401,7 +5401,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     gcB(dt);
     for (const [id, b] of bulles) {
       const q = pairs.get(id), p = id === user?.id ? joueur.pos : q && (q.v ? q.v.mesh : q.h).position;
-      if (!p || Date.now() > b.fin) { scene.remove(b.s); bulles.delete(id); } else b.s.position.set(p.x, p.y + (id === user?.id ? 4 : 5), p.z);
+      if (!p || Date.now() > b.fin) { scene.remove(b.s); b.s.material.map.dispose(); b.s.material.dispose(); bulles.delete(id); } else b.s.position.set(p.x, p.y + (id === user?.id ? 4 : 5), p.z);
     }
   };
   saisie.oninput = () => { if (onglet !== "general" || !canal || !user || Date.now() - tape < 2500) return; tape = Date.now(); bulle(user.id, "..."); if (pairs.size) canal.send({ type: "broadcast", event: "ecrit", payload: { id: user.id } }); };
@@ -6567,7 +6567,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
       const vague = () => l = gang(c, n, type === "b");
       return fin(() => l.find(p => !p.hs)?.pos || c, () => {
         const r = l.filter(p => !p.hs);
-        txt = (type === "b" ? "Abats le chef et ses gardes" : type === "d" ? "Défends la position (vague " + (4 - w) + "/3)" : "Élimine les Vipères") + " : " + r.length;
+        txt = (type === "b" ? "Abats le chef et ses gardes" : type === "d" ? "Défends la position (vague " + (4 - w) + "/3)" : "Élimine les ennemis") + " : " + r.length;
         if (r.length || !l.length) return false; if (--w <= 0) return true; vague(); return false;
       }, vague); }
     if (type === "c") { let l = [];
@@ -6769,6 +6769,157 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   // dernière connexion
   const vu = () => { const m = window.mc; if (!document.hidden && m?.user()) m.sb().rpc("mc_vu_ping").then(() => {}); };
   setTimeout(vu, 5000); setInterval(vu, 60000);
+}
+
+// ============ PARTIE 23 : ANTI-LAG ============
+{
+  // ---- Fusion des pièces de véhicules (géométries partagées) ----
+  const cache = new Map();
+  function fusion(v) {
+    v.fz = v.corps;
+    const ex = new Set([v.mesh.children[0], v.mesh.children[1], v.luA, v.luB, ...(v.lu || []), ...(v.pil || [])]), lots = new Map();
+    for (const m of v.mesh.children) if (m.isMesh && m.geometry === cube && m.visible && !ex.has(m)) { const k = m.userData.o || m.material; (lots.get(k) || lots.set(k, []).get(k)).push(m); }
+    lots.forEach((l, o) => {
+      if (l.length < 2) return;
+      l.forEach(m => m.updateMatrix()); const k = l.map(m => m.matrix.elements.map(x => x.toFixed(2))).join(";");
+      let g = cache.get(k);
+      if (!g) { const P = [], N = []; for (const m of l) { const c = cubeNI.clone().applyMatrix4(m.matrix); P.push(...c.attributes.position.array); N.push(...c.attributes.normal.array); c.dispose(); }
+        g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); cache.set(k, g); }
+      const f = new THREE.Mesh(g, l[0].material); f.userData.o = o; f.castShadow = f.receiveShadow = true;
+      l.forEach(m => v.mesh.remove(m)); v.mesh.add(f);
+    });
+  }
+  // ---- Mémoire et fumée ----
+  const vider = interieur.clear.bind(interieur);
+  interieur.clear = () => { interieur.traverse(o => { if (o.isSprite) { o.material.map?.dispose(); o.material.dispose(); } }); return vider(); };
+  const fu = fumee; fumee = function (...a) { if (fumees.length < G.fumee) fu(...a); };
+  // ---- Menu Graphismes ----
+  const Q = { Bas: { px: .75, ombres: false, lampes: false, pnj: 35, autos: 30, dist: 90, fumee: 30 }, Moyen: { px: 1, ombres: false, lampes: true, pnj: 60, autos: 50, dist: 130, fumee: 70 }, "Élevé": { px: 1.5, ombres: true, lampes: true, pnj: 100, autos: 80, dist: 180, fumee: 140 } };
+  let G = { ...Q.Moyen, fps: false };
+  try { Object.assign(G, JSON.parse(localStorage.getItem("minicity_gfx") || "{}")); } catch (_) {}
+  const civils = voitures.filter(v => v.ia && !v.police && !v.pnj && !v.bus && !v.ambu && !v.vol && !v.bateau).slice(0, CONFIG.nombreVoitures), gens = pietons.slice(0, CONFIG.nombrePNJ);
+  function densite() {                                  // solo uniquement : en multi, tout le monde a le même trafic
+    const multi = window.enLigne();
+    civils.forEach((v, i) => { const veut = multi || i < G.autos, k = voitures.indexOf(v);
+      if (!veut && k >= 0 && v.ia && v !== joueur.voiture) { voitures.splice(k, 1); scene.remove(v.mesh); v.ote = true; }
+      else if (veut && v.ote) { v.ote = false; voitures.push(v); scene.add(v.mesh); } });
+    gens.forEach((q, i) => { const veut = multi || i < G.pnj, k = pietons.indexOf(q);
+      if (!veut && k >= 0) { pietons.splice(k, 1); scene.remove(q.mesh); q.ote = true; }
+      else if (veut && q.ote) { q.ote = false; pietons.push(q); scene.add(q.mesh); } });
+  }
+  function appliquerGfx() {
+    renderer.setPixelRatio(Math.min(devicePixelRatio, G.px)); renderer.setSize(innerWidth, innerHeight);
+    soleil.castShadow = G.ombres; scene.children.forEach(l => { if (l.isPointLight && l.distance === 38) l.visible = G.lampes; });
+    CONFIG.distanceAffichage = G.dist; appliquerDistance(); densite();
+    try { localStorage.setItem("minicity_gfx", JSON.stringify(G)); } catch (_) {}
+  }
+  function menuGfx() {
+    const maj = o => () => { Object.assign(G, o); appliquerGfx(); menuGfx(); };
+    const choixG = (cle, l, unite = "") => ({ ligne: l.map(n => [(G[cle] === n ? "✔ " : "") + n + unite, maj({ [cle]: n })]) });
+    ouvrir("🖥 Graphismes", [["Préréglage"], { ligne: Object.keys(Q).map(k => [k, maj(Q[k])]) }, ["Piétons (solo)"], choixG("pnj", [20, 35, 60, 100]), ["Voitures (solo)"], choixG("autos", [15, 30, 50, 80]),
+      ["Affichage"], choixG("dist", [90, 130, 180, 260], " m"), { ligne: [["Ombres " + (G.ombres ? "✔" : "✖"), maj({ ombres: !G.ombres })], ["Lampes " + (G.lampes ? "✔" : "✖"), maj({ lampes: !G.lampes })], ["FPS " + (G.fps ? "✔" : "✖"), maj({ fps: !G.fps })]] }], false, menuPrincipal);
+  }
+  const fps = document.createElement("div"); fps.style.cssText = "position:fixed;left:8px;bottom:4px;font:700 13px system-ui;text-shadow:0 1px 2px #000;pointer-events:none;z-index:4"; document.body.append(fps);
+  let n = 0, t0 = performance.now();
+  const cs = cameraSuivi; cameraSuivi = function (dt) { cs(dt); n++; const t = performance.now(); if (t - t0 > 500) { fps.textContent = G.fps ? Math.round(n * 1000 / (t - t0)) + " FPS" : ""; n = 0; t0 = t; } };
+  setInterval(() => { for (const v of voitures) if (v.fz !== v.corps) fusion(v); densite(); }, 1000);
+  const ou = ouvrir; ouvrir = function (titre, liste, ...r) { return ou(titre, titre.startsWith("Menu ·") ? [...liste, ["🖥 Graphismes", menuGfx]] : liste, ...r); };
+  setTimeout(appliquerGfx, 0);
+}
+// ============ PARTIE 24 : SAISONS (Halloween, Noël, Nouvel An, hiver) ============
+{
+  const NOMS = { auto: "Automatique", normal: "Normal", halloween: "🎃 Halloween", noel: "🎄 Noël", an: "🎆 Nouvel An", hiver: "❄ Hiver" };
+  const dateS = () => { const d = new Date(), m = d.getMonth() + 1, j = d.getDate();
+    return (m === 10 && j >= 20) || (m === 11 && j <= 2) ? "halloween" : m === 12 && j < 31 ? "noel" : (m === 12 && j === 31) || (m === 1 && j <= 5) ? "an" : m <= 2 ? "hiver" : "normal"; };
+  let force = "auto", S = "normal", F = { cle: "", pris: [] }, deco = new THREE.Group(), objs = [], traineau = null, sapin = null, etin = [], tS = 0, tF = 0, minuit = false;
+  scene.add(deco);
+  const neige = () => S === "noel" || S === "an" || S === "hiver";
+  const blanc = { 0x5cae4f: 0xf2f6fb, 0x66b95a: 0xe6eef7, 0xb9b6ae: 0xdde5ef, 0xd8d4cb: 0xffffff, 0xe8d9a0: 0xeef3fa, 0x4a4f5a: 0xe4ebf4, 0x5a3d31: 0xf0f4fa, 0x3b3f47: 0xdfe7f2, 0x6a4a3c: 0xeaf0f8, 0x2f8a46: 0x5f9c82, 0x3a9a4c: 0x8fbfae, 0x2a7a3b: 0x4f8a72, 0x4aa85a: 0xa9d0c2 };
+  const M = c => new THREE.MeshBasicMaterial({ color: c }), mc = [0xff2233, 0xffd23f, 0x2bff6a, 0x4dd8ff].map(M);
+  const b = (par, l, h, p, m, x, y, z) => { const o = new THREE.Mesh(cube, typeof m === "number" ? mat(m) : m); o.scale.set(l, h, p); o.position.set(x, y, z); par.add(o); return o; };
+  // flocons : un seul objet à dessiner
+  const NF = 500, fl = new Float32Array(NF * 3).map((_, i) => i % 3 === 1 ? Math.random() * 30 : Math.random() * 60 - 30), geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(fl, 3));
+  const flocons = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xffffff, size: .22 })); flocons.frustumCulled = false; flocons.visible = false; scene.add(flocons);
+  function instances(liste, l, h, p, m) { const im = new THREE.InstancedMesh(cube, m, liste.length), o = new THREE.Object3D(); o.scale.set(l, h, p);
+    liste.forEach(([x, y, z], i) => { o.position.set(x, y, z); o.updateMatrix(); im.setMatrixAt(i, o.matrix); }); im.frustumCulled = false; deco.add(im); }
+  const parc = () => { for (let d = 0; d < N; d++) for (let i = (N / 2 | 0) - d; i <= (N / 2 | 0) + d; i++) for (let j = (N / 2 | 0) - d; j <= (N / 2 | 0) + d; j++)
+    if (i > 1 && j > 1 && i < N && j < N && (i * 7 + j * 3) % 5 === 0) return { x: rue(i) + P / 2, z: rue(j) + P / 2 }; return { x: 0, z: 0 }; };
+  function objet(i) {                                   // 25 positions fixes sur les trottoirs
+    const a = (i * 5 + 2) % (N - 2) + 2, c = (i * 11 + 3) % (N - 2) + 2, x = rue(a) + 7, z = rue(c) + 9 + (i % 4) * 6, g = new THREE.Group();
+    if (S === "halloween") { b(g, 1.1, .9, 1.1, M(0xff7b00), 0, .6, 0); b(g, .2, .35, .2, 0x2f8a46, 0, 1.2, 0); for (const e of [-.25, .25]) b(g, .18, .18, .05, mc[1], e, .75, .56); }
+    else { b(g, 1, 1, 1, mc[i % 4], 0, .6, 0); b(g, 1.04, 1.04, .2, 0xffffff, 0, .6, 0); b(g, .2, 1.04, 1.04, 0xffffff, 0, .6, 0); }
+    g.position.set(x, 0, z); collision(g.position, .7); deco.add(g); return g;
+  }
+  function changer(n) {
+    S = n;
+    for (const c in blanc) if (mats[c]) mats[c].color.setHex(neige() ? blanc[c] : +c);
+    deco.traverse(o => { if (o.isSprite) { o.material.map.dispose(); o.material.dispose(); } }); scene.remove(deco); deco = new THREE.Group(); scene.add(deco);
+    objs = []; traineau = sapin = null; flocons.visible = false;
+    if (S === "normal") return;
+    const lamp = decors.filter(d => d.type === "lampadaire");
+    if (S === "halloween") instances(lamp.filter((_, i) => i % 3 === 0).map(d => [d.x + .8, .4, d.z]), .8, .7, .8, M(0xff7b00));
+    if (S === "noel" || S === "an") {
+      mc.forEach((m, k) => instances(lamp.flatMap((d, i) => [0, 1, 2, 3, 4, 5].filter(j => (i + j) % 4 === k).map(j => [d.x + Math.sin(j) * .25, 1 + j * .55, d.z + Math.cos(j) * .25])), .18, .18, .18, m));
+      sapin = parc(); const x = sapin.x, z = sapin.z;
+      b(deco, 1.6, 4, 1.6, 0x6b4a2f, x, 2, z);
+      for (let k = 0; k < 6; k++) { const w = 10 - k * 1.5; b(deco, w, 2, w, 0x1f6b3a, x, 4 + k * 1.8, z); for (let j = 0; j < 8; j++) { const a = j / 8 * 6.283 + k; b(deco, .45, .45, .45, mc[(j + k) % 4], x + Math.cos(a) * w * .55, 4 + k * 1.8, z + Math.sin(a) * w * .55); } }
+      b(deco, 1.4, 1.4, .4, mc[1], x, 15.5, z).rotation.z = .78;
+      if (S === "an") enseigne("BONNE ANNÉE 2027", x, z + 6, 19), deco.add(scene.children[scene.children.length - 1]);
+    }
+    if (S === "noel") { traineau = new THREE.Group(); b(traineau, 3, 1.2, 5, 0xd62839, 0, 0, -3); b(traineau, 1.2, 1.6, 1.2, 0xd62839, 0, 1.3, -3.5); b(traineau, .8, .8, .8, 0xf1c29b, 0, 2.4, -3.5);
+      for (const z of [2, 5, 8]) for (const x of [-1, 1]) { b(traineau, .8, .9, 1.8, 0x8a5a3b, x, 0, z); b(traineau, .5, .5, .5, 0x8a5a3b, x, .8, z + 1); } b(traineau, .3, .3, .3, mc[0], 1, .8, 9.6); deco.add(traineau); }
+    if (S !== "hiver") { const cle = S + new Date().getFullYear(); if (F.cle !== cle) F = { cle, pris: [] };
+      objs = Array.from({ length: 25 }, (_, i) => F.pris.includes(i) ? null : objet(i)); }
+    message(NOMS[S] + " est arrivé !");
+  }
+  const maj = () => { const n = force === "auto" ? dateS() : force; if (n !== S) changer(n); };
+  // ---- Missions spéciales (étapes de l'histoire réutilisées) ----
+  const x = () => [2 + Math.random() * 11 | 0, 2 + Math.random() * 11 | 0];
+  const MIS = {
+    noel: [["🎁 Les cadeaux volés", 1500, () => { const a = x(); return [["p", a], ["c", a, 8], ["a", a]]; }], ["🛷 Tournée du Père Noël", 1800, () => [["c", "g", 5], ["r", x(), 8]]],
+      ["👺 Les lutins rebelles", 2000, () => { const a = x(); return [["k", a, 6], ["b", a, 4]]; }], ["🎄 Rallumer les guirlandes", 1400, () => [1, 2, 3, 4].map(() => ["h", x(), "ALLUMER"])]],
+    an: [["🎆 Préparer le feu d'artifice", 2000, () => [["c", "o", 6], ["h", x(), "INSTALLER"], ["h", x(), "INSTALLER"], ["h", x(), "ALLUMER"]]],
+      ["🥂 Livraison de minuit", 1700, () => [["c", "a", 4], ["r", x(), 7]]], ["🥊 Les trouble-fêtes", 2200, () => [["d", x(), 5]]]],
+    halloween: [["🧟 Invasion", 2000, () => [["d", x(), 6]]], ["🕯 Le rituel", 1500, () => [1, 2, 3].map(() => ["h", x(), "BRISER"])], ["🎃 Citrouilles maudites", 1600, () => { const a = x(); return [["c", a, 8], ["b", a, 4], ["f", a]]; }]]
+  };
+  function menuFete() {
+    const L = [[S === "halloween" ? "🎃 Citrouilles : " + F.pris.length + "/25 (150 $, toutes : +10000 $)" : "🎁 Cadeaux : " + F.pris.length + "/25 (150 $, tous : +10000 $)"], ["Missions spéciales"],
+      ...(MIS[S] || []).map(([nom, gain, f]) => [nom + " : " + gain + " $", () => { if (dedans) quitterMaison(); if (mission) finMission(false); CONFIG.gainsMissions.job = gain; lancerMission({ cle: "job", nom, temps: 260, creer: () => f().map(window.etape) }); }])];
+    ouvrir(NOMS[S], L, false, menuPrincipal);
+  }
+  const ou = ouvrir; ouvrir = function (titre, liste, ...r) {
+    if (titre.startsWith("Menu ·") && MIS[S]) liste = [[NOMS[S] + " : événement", menuFete, false, "background:#1f7a4d;font-size:18px"], ...liste];
+    if (titre === "⚙ Admin") liste = [...liste, ["Saison"], { ligne: Object.keys(NOMS).map(k => [(force === k ? "✔ " : "") + NOMS[k], () => { force = k; maj(); fermer(); }]) }];
+    return ou(titre, liste, ...r);
+  };
+  const li = lieux; lieux = () => [...li(), ...objs.filter(o => o && dist(o.position, joueur.pos) < 150).map(o => [o.position, S === "halloween" ? "🎃" : "🎁", "#fff"]), ...(sapin ? [[sapin, "🎄", "#2bff6a"]] : [])];
+  function salve() {
+    const c = { x: joueur.pos.x + hasard(-60, 60), y: hasard(30, 50), z: joueur.pos.z + hasard(-60, 60) }, m = choix(mc);
+    for (let k = 0; k < 14; k++) { const o = b(scene, .6, .6, .6, m, c.x, c.y, c.z); etin.push({ o, v: [hasard(-10, 10), hasard(-10, 10), hasard(-10, 10)], t: 1.5 }); }
+    ton("impacts", 140, .3, "triangle", .08, 50);
+  }
+  const gc = gererCiel; gererCiel = function (dt) {
+    gc(dt);
+    if ((tS -= dt) <= 0) { tS = 30; maj(); }
+    if (S === "halloween" && !dedans) { scene.background.lerp(new THREE.Color(0x3a1650), .55); scene.fog.color.copy(scene.background); }
+    flocons.visible = neige() && !dedans;
+    if (flocons.visible) { for (let i = 1; i < NF * 3; i += 3) if ((fl[i] -= 3 * dt) < 0) fl[i] += 30; geo.attributes.position.needsUpdate = true; flocons.position.set(joueur.pos.x, joueur.pos.y, joueur.pos.z); }
+    if (traineau) { const a = temps * .08; traineau.position.set(Math.sin(a) * 120, 45, Math.cos(a) * 120); traineau.rotation.y = a + Math.PI / 2; }
+    objs.forEach((o, i) => {
+      if (!o) return; o.rotation.y += dt;
+      if (dedans || joueur.voiture || dist(joueur.pos, o.position) > 2.5 || joueur.pos.y > 3) return;
+      deco.remove(o); objs[i] = null; F.pris.push(i); argent += 150; message((S === "halloween" ? "🎃 " : "🎁 ") + F.pris.length + "/25 · +150 $");
+      if (F.pris.length === 25) { argent += 10000; message("🏆 Collection complète : +10000 $"); } hud(); sauver();
+    });
+    const d = new Date(), passage = d.getMonth() === 0 && d.getDate() === 1 && d.getHours() === 0;
+    if (passage && !minuit) { minuit = true; message("🎆 BONNE ANNÉE " + d.getFullYear() + " !"); }
+    if (S === "an" && !dedans && (heure >= 18 || heure < 6 || passage) && (tF -= dt) <= 0) { tF = passage ? .25 : 1.5; salve(); }
+    for (let i = etin.length - 1; i >= 0; i--) { const e = etin[i]; e.t -= dt; e.v[1] -= 9 * dt; e.o.position.x += e.v[0] * dt; e.o.position.y += e.v[1] * dt; e.o.position.z += e.v[2] * dt; if (e.t <= 0) { scene.remove(e.o); etin.splice(i, 1); } }
+  };
+  const dn = donnees; donnees = () => ({ ...dn(), fete: F });
+  const ap = appliquer; appliquer = function (d) { ap(d); F = { cle: "", pris: [], ...d.fete }; F.pris = [...F.pris]; S = ""; maj(); };
+  setTimeout(maj, 0);
 }
 
 Math.random = alea0;
