@@ -6368,7 +6368,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   const CAT = { // clé : [nom, choix, prix]
     j: ["🛞 Jantes", NC, 400], a: ["🔥 Autocollants", ["Aucun", "Bandes", "Flammes", "Damier", "Éclair", "Numéro"], 300],
     ac: ["Couleur autocollant", NC, 100], n: ["💡 Néon", [...NC, "Arc-en-ciel"], 800], s: ["🪽 Aileron", ["Aucun", "Sport", "GT", "Double"], 600],
-    v: ["🪟 Vitres", ["Origine", "Fumées", "Noires", "Bleues", "Or"], 250], h: ["🔦 Phares", NC, 200], f: ["💨 Fumée pneus", NC, 500], t: ["🎨 Toit", NC, 300]
+    v: ["🪟 Vitres", ["Origine", "Fumées", "Noires", "Bleues", "Or"], 250], nu: ["#️⃣ Numéro", ["7", "1", "13", "23", "46", "77", "88", "99"], 100], h: ["🔦 Phares", NC, 200], f: ["💨 Fumée pneus", NC, 500], t: ["🎨 Toit", NC, 300]
   };
   const VIT = [null, 0x44505c, 0x0b0d10, 0x1d4e89, 0xb8901f];
   const basic = {}, bm = c => basic[c] || (basic[c] = new THREE.MeshBasicMaterial({ color: c }));
@@ -6383,28 +6383,37 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     const b = (l, h, p, m, x, Y, z) => { const o = new THREE.Mesh(cube, typeof m === "number" ? mat(m) : m); o.scale.set(l, h, p); o.position.set(x, Y, z); g.add(o); return o; };
     v.mesh.children.forEach(m => { if (!m.isMesh) return; const o = m.userData.o ||= m.material;
       m.material = t.v && o === mats[0xbfe3f5] ? mat(VIT[t.v]) : t.h && o === mats[0xfff4b0] ? bm(C[t.h]) : o; });
-    if (t.j && !v.vol && !v.bateau) for (const z of v.moto ? [-.85, .85] : [-L * .32, L * .32]) for (const s of [-1, 1]) {
-      const x = s * (v.moto ? .2 : W / 2 + .3), r = v.moto ? .45 : .5;
-      for (const a of [0, Math.PI / 4]) b(.06, r, r, C[t.j], x, v.moto ? .45 : .42, z).rotation.x = a;
-    }
-    if (t.a) { const k = C[t.ac || 7], sx = W / 2 + .03;
+    if (t.a) { const col = c.material.color, clairV = col.r * .3 + col.g * .6 + col.b * .1 > .55;
+      const k = C[t.ac] ?? (clairV ? 0x15171c : 0xffffff), sx = W / 2 + .1;          // devant les portières
       for (const s of [-1, 1]) {
-        if (t.a === 1) { b(.03, H * .18, L * .9, k, s * sx, y, 0); b(W * .14, .03, L * .95, k, s * W * .18, top + .02, 0); }
-        if (t.a === 2) for (let i = 0; i < 4; i++) b(.03, H * (.6 - i * .12), L * .12, i % 2 ? 0xffc300 : k, s * sx, y, L * (.3 - i * .13));
-        if (t.a === 3) for (let i = 0; i < 10; i++) b(.03, H * .25, L * .06, k, s * sx, y + (i % 2 ? .13 : -.13) * H, L * (-.3 + i * .065));
-        if (t.a === 4) for (let i = 0; i < 3; i++) b(.03, H * .14, L * .28, k, s * sx, y + (1 - i) * H * .2, L * (1 - i) * .1).rotation.x = .25;
-        if (t.a === 5) { b(.03, H * .7, H * .7, 0xffffff, s * sx, y, 0); b(.04, H * .5, H * .14, k, s * (sx + .01), y, 0); }
+        if (t.a === 1) { b(.04, H * .34, L * .94, k, s * sx, y, 0); b(W * .2, .05, L * .98, k, s * W * .18, top + .04, 0); }
+        if (t.a === 2) for (let i = 0; i < 6; i++) b(.04, H * (.95 - i * .14), L * .11, i % 2 ? 0xffc300 : t.ac ? k : 0xff3b00, s * sx, y, L * (.36 - i * .11));
+        if (t.a === 3) for (let i = 0; i < 16; i++) b(.04, H * .28, L * .09, k, s * sx, y + (i % 2 ? .15 : -.15) * H, L * (-.34 + (i >> 1) * .09) + (i % 2 ? L * .045 : -L * .045));
+        if (t.a === 4) for (let i = 0; i < 3; i++) b(.04, H * .28, L * .36, k, s * sx, y + (1 - i) * H * .26, L * (1 - i) * .14).rotation.x = .3;
+        if (t.a === 5) plaque(g, t.nu | 0, k, Math.max(.8, Math.min(1.4, H * 1.2)), s * (sx + .02), y + H * .1, 0, 0, s * Math.PI / 2);
       }
+      if (t.a === 5) { const gl = v.mesh.children[1], haut = v.moto ? 1.6 : Math.max(top, gl.position.y + gl.scale.y / 2); plaque(g, t.nu | 0, k, Math.min(1.5, W * .65), 0, haut + .18, gl.position.z, -Math.PI / 2, 0); }
     }
     if (t.s) { const z = -L * .46; for (const s of [-1, 1]) b(.1, t.s === 1 ? .25 : .55, .2, 0x15171c, s * W * .35, top + (t.s === 1 ? .12 : .27), z);
       b(W * (t.s === 2 ? 1.2 : 1), .08, .5, c.material, 0, top + (t.s === 1 ? .28 : .58), z); if (t.s === 3) b(W, .08, .35, c.material, 0, top + .34, z); }
-    if (t.t) b(W * .7, .05, L * .3, C[t.t], 0, (v.mesh.children[1] ? v.mesh.children[1].position.y + v.mesh.children[1].scale.y / 2 : top) + .1, v.mesh.children[1]?.position.z || 0);
+    if (t.t && !v.moto) { const gl = v.mesh.children[1], gt = gl.position.y + gl.scale.y / 2, cab = gl.scale.z > 1 && gt > top;   // tout le toit
+      b((cab ? gl.scale.x : W) + .1, .1, (cab ? gl.scale.z : L * .96) + .08, C[t.t], 0, (cab ? gt : top) + .1, cab ? gl.position.z : 0); }
     if (t.n) { const m = t.n === 10 ? arc : bm(C[t.n]), bas = Math.max(.12, y - H / 2 - .05);
       for (const s of [-1, 1]) { b(.12, .08, L * .9, m, s * (W / 2 + .06), bas, 0); b(W, .08, .12, m, 0, bas, s * (L / 2 + .06)); }
       if (!v.vol && !v.bateau) { const sol = b(W + 1.2, .02, L + .8, new THREE.MeshBasicMaterial({ color: m.color, transparent: true, opacity: .28, depthWrite: false }), 0, .08, 0); if (t.n === 10) sol.material.color = arc.color; } }
     v.mesh.add(g); if (t.f) suivis.add(v);
   }
-  window.tuner = tuner;
+  window.tuner = tuner; window.coulT = C;
+  const texN = {}, NUMS = ["7", "1", "13", "23", "46", "77", "88", "99"];
+  function plaque(g, i, coul, taille, x, y, z, rx, ry) {
+    const k = i + "_" + coul;
+    if (!texN[k]) { const c = document.createElement("canvas"); c.width = c.height = 128; const q = c.getContext("2d"), noir = coul === 0x15171c;
+      q.beginPath(); q.arc(64, 64, 60, 0, 7); q.fillStyle = "#fff"; q.fill(); q.lineWidth = 9; q.strokeStyle = noir ? "#111" : "#" + coul.toString(16).padStart(6, "0"); q.stroke();
+      q.fillStyle = "#000"; q.font = "900 74px sans-serif"; q.textAlign = "center"; q.textBaseline = "middle"; q.fillText(NUMS[i] || "7", 64, 68);
+      texN[k] = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true }); }
+    const m = new THREE.Mesh(geoP, texN[k]); m.scale.set(taille, taille, 1); m.position.set(x, y, z); m.rotation.order = "YXZ"; m.rotation.set(rx, ry, 0); g.add(m);
+  }
+  const geoP = new THREE.PlaneGeometry(1, 1);
   // ---- Atelier visitable ----
   const Z = { x: COTE + 8, z: -85 };
   { const x = COTE + 20; boite(scene, 14, 6, 12, 0x23262d, x, 3, Z.z); boite(scene, 15, .6, 13, 0xff4dd2, x, 6.3, Z.z);
@@ -6416,7 +6425,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   function entrer() {
     const v = joueur.voiture;
     if (chaleur && calme < 2) return message("Impossible : la police te voit !");
-    v.vitesse = 0; at = { v, p: v.pos.clone(), a: v.mesh.rotation.y };
+    v.vitesse = 0; at = { v, p: v.pos.clone(), a: v.mesh.rotation.y, tu: v.tu };
     joueur.voiture = null; mesh.visible = false;
     dedans = { nom: "Atelier", taille: 9, type: 0, soin: 0, zone: Z };
     interieur.clear(); const b = (l, h, p, c, x, y, z) => boite(interieur, l, h, p, c, PIECE + x, y, z);
@@ -6425,17 +6434,22 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     joueur.pos.set(PIECE, 0, -8); v.pos.set(PIECE, .25, 0); v.mesh.rotation.y = .6; v.mesh.visible = true; menu();
   }
   function menu() {
-    const v = at.v, [nom, l, prix] = CAT[cat], cur = v.tu?.[cat] || 0, L = [], keys = Object.keys(CAT);
-    for (let i = 0; i < keys.length; i += 3) L.push({ ligne: keys.slice(i, i + 3).map(k => [(k === cat ? "✔ " : "") + CAT[k][0], () => { cat = k; menu(); }]) });
+    const v = at.v, [nom, l, prix] = CAT[cat], cur = v.tu?.[cat] || 0, keys = Object.keys(CAT), L = [];
+    const change = keys.filter(k => (v.tu?.[k] || 0) !== (at.tu?.[k] || 0)), total = change.reduce((s, k) => s + (v.tu?.[k] ? CAT[k][2] : 0), 0);
+    L.push([change.length ? "✅ Valider et payer " + total + " $" : "Choisis pour voir l'aperçu", () => {
+      argent -= total; at.tu = v.tu; if (parking[v.slot]) parking[v.slot].tu = v.tu; hud(); sauver(); message("Tuning posé"); menu(); }, !change.length || argent < total, "background:#2bb34a;font-size:17px"]);
+    if (change.length) L.push(["↺ Annuler l'aperçu", () => { v.tu = at.tu; tuner(v); menu(); }]);
+    for (let i = 0; i < keys.length; i += 2) L.push({ ligne: keys.slice(i, i + 2).map(k => [(change.includes(k) ? "● " : "") + CAT[k][0], () => { cat = k; menu(); }, false, k === cat ? "background:#c98a00" : ""]) });
     L.push([nom + " : " + prix + " $ (retrait gratuit)"]);
-    for (let i = 0; i < l.length; i += 4) L.push({ ligne: l.slice(i, i + 4).map((n, j) => { const q = i + j, p = q ? prix : 0;
-      return [(q === cur ? "✔ " : "") + n, () => { argent -= p; v.tu = { ...v.tu, [cat]: q }; if (parking[v.slot]) parking[v.slot].tu = v.tu; tuner(v); hud(); menu(); }, q === cur || argent < p]; }) });
+    for (let i = 0; i < l.length; i += 3) L.push({ ligne: l.slice(i, i + 3).map((n, j) => { const q = i + j;
+      return [(q === cur ? "✔ " : "") + n, () => { v.tu = { ...v.tu, [cat]: q }; tuner(v); menu(); }]; }) });
+    const haut = el("pan").scrollTop;
     ouvrir("🔧 Tuning · " + argent + " $", L);
-    const P = el("pan"); P.style.left = "50%"; P.style.background = "#0b1526cc"; [...P.children].forEach(x => { x.style.flex = "none"; if (x.className === "liste") x.style.width = "96%"; });
+    const P = el("pan"); P.style.left = "50%"; P.style.background = "#0b1526cc"; [...P.children].forEach(x => { x.style.flex = "none"; if (x.className === "liste") x.style.width = "96%"; }); P.scrollTop = haut;
     camera.setViewOffset(innerWidth, innerHeight, innerWidth * .25, 0, innerWidth, innerHeight);
   }
   const fe = fermer; fermer = function () {
-    if (at) { const { v, p, a } = at; at = null; dedans = null; v.pos.copy(p); v.mesh.rotation.y = v.angle = a; joueur.voiture = v; joueur.pos.copy(p);
+    if (at) { const { v, p, a, tu } = at; at = null; v.tu = tu; tuner(v); dedans = null; v.pos.copy(p); v.mesh.rotation.y = v.angle = a; joueur.voiture = v; joueur.pos.copy(p);
       el("pan").style.background = el("pan").style.left = ""; camera.clearViewOffset(); }
     fe();
   };
@@ -6776,7 +6790,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   // ---- Fusion des pièces de véhicules (géométries partagées) ----
   const cache = new Map();
   function fusion(v) {
-    v.fz = v.corps;
+    v.fz = v.corps; window.roues(v);
     const ex = new Set([v.mesh.children[0], v.mesh.children[1], v.luA, v.luB, ...(v.lu || []), ...(v.pil || [])]), lots = new Map();
     for (const m of v.mesh.children) if (m.isMesh && m.geometry === cube && m.visible && !ex.has(m)) { const k = m.userData.o || m.material; (lots.get(k) || lots.set(k, []).get(k)).push(m); }
     lots.forEach((l, o) => {
@@ -6794,7 +6808,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   interieur.clear = () => { interieur.traverse(o => { if (o.isSprite) { o.material.map?.dispose(); o.material.dispose(); } }); return vider(); };
   const fu = fumee; fumee = function (...a) { if (fumees.length < G.fumee) fu(...a); };
   // ---- Menu Graphismes ----
-  const Q = { Bas: { px: .75, ombres: false, lampes: false, pnj: 35, autos: 30, dist: 90, fumee: 30 }, Moyen: { px: 1, ombres: false, lampes: true, pnj: 60, autos: 50, dist: 130, fumee: 70 }, "Élevé": { px: 1.5, ombres: true, lampes: true, pnj: 100, autos: 80, dist: 180, fumee: 140 } };
+  const Q = { Bas: { neon: false, px: .75, ombres: false, lampes: false, pnj: 35, autos: 30, dist: 90, fumee: 30 }, Moyen: { neon: true, px: 1, ombres: false, lampes: true, pnj: 60, autos: 50, dist: 130, fumee: 70 }, "Élevé": { neon: true, px: 1.5, ombres: true, lampes: true, pnj: 100, autos: 80, dist: 180, fumee: 140 } };
   let G = { ...Q.Moyen, fps: false };
   try { Object.assign(G, JSON.parse(localStorage.getItem("minicity_gfx") || "{}")); } catch (_) {}
   const civils = voitures.filter(v => v.ia && !v.police && !v.pnj && !v.bus && !v.ambu && !v.vol && !v.bateau).slice(0, CONFIG.nombreVoitures), gens = pietons.slice(0, CONFIG.nombrePNJ);
@@ -6810,14 +6824,14 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   function appliquerGfx() {
     renderer.setPixelRatio(Math.min(devicePixelRatio, G.px)); renderer.setSize(innerWidth, innerHeight);
     soleil.castShadow = G.ombres; scene.children.forEach(l => { if (l.isPointLight && l.distance === 38) l.visible = G.lampes; });
-    CONFIG.distanceAffichage = G.dist; appliquerDistance(); densite();
+    window.neonOn = G.neon; CONFIG.distanceAffichage = G.dist; appliquerDistance(); densite();
     try { localStorage.setItem("minicity_gfx", JSON.stringify(G)); } catch (_) {}
   }
   function menuGfx() {
     const maj = o => () => { Object.assign(G, o); appliquerGfx(); menuGfx(); };
     const choixG = (cle, l, unite = "") => ({ ligne: l.map(n => [(G[cle] === n ? "✔ " : "") + n + unite, maj({ [cle]: n })]) });
     ouvrir("🖥 Graphismes", [["Préréglage"], { ligne: Object.keys(Q).map(k => [k, maj(Q[k])]) }, ["Piétons (solo)"], choixG("pnj", [20, 35, 60, 100]), ["Voitures (solo)"], choixG("autos", [15, 30, 50, 80]),
-      ["Affichage"], choixG("dist", [90, 130, 180, 260], " m"), { ligne: [["Ombres " + (G.ombres ? "✔" : "✖"), maj({ ombres: !G.ombres })], ["Lampes " + (G.lampes ? "✔" : "✖"), maj({ lampes: !G.lampes })], ["FPS " + (G.fps ? "✔" : "✖"), maj({ fps: !G.fps })]] }], false, menuPrincipal);
+      ["Affichage"], choixG("dist", [90, 130, 180, 260], " m"), { ligne: [["Ombres " + (G.ombres ? "✔" : "✖"), maj({ ombres: !G.ombres })], ["Lampes " + (G.lampes ? "✔" : "✖"), maj({ lampes: !G.lampes })], ["FPS " + (G.fps ? "✔" : "✖"), maj({ fps: !G.fps })], ["Néons lumineux " + (G.neon ? "✔" : "✖"), maj({ neon: !G.neon })]] }], false, menuPrincipal);
   }
   const fps = document.createElement("div"); fps.style.cssText = "position:fixed;left:8px;bottom:4px;font:700 13px system-ui;text-shadow:0 1px 2px #000;pointer-events:none;z-index:4"; document.body.append(fps);
   let n = 0, t0 = performance.now();
@@ -6920,6 +6934,54 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   const dn = donnees; donnees = () => ({ ...dn(), fete: F });
   const ap = appliquer; appliquer = function (d) { ap(d); F = { cle: "", pris: [], ...d.fete }; F.pris = [...F.pris]; S = ""; maj(); };
   setTimeout(maj, 0);
+}
+
+// ============ PARTIE 25 : ROUES RONDES ET LUMIÈRE DES NÉONS ============
+{
+  const geos = {}, matR = new THREE.MeshLambertMaterial({ vertexColors: true }), extra = new Set();
+  function geo(j) {                                     // pneu + jante à 5 branches, une seule géométrie
+    if (geos[j]) return geos[j];
+    const P = [], N = [], K = [], c = new THREE.Color();
+    const add = (g, col) => { const n = g.index ? g.toNonIndexed() : g; c.setHex(col); P.push(...n.attributes.position.array); N.push(...n.attributes.normal.array); for (let i = 0; i < n.attributes.position.count; i++) K.push(c.r, c.g, c.b); };
+    const cyl = (r, h) => new THREE.CylinderGeometry(r, r, h, 16).rotateZ(Math.PI / 2), jante = window.coulT[j] ?? 0xb8bec8;
+    add(cyl(.5, 1), 0x141519); add(cyl(.34, 1.03), jante); add(cyl(.27, 1.05), 0x2b2f36); add(cyl(.09, 1.14), jante);
+    for (let i = 0; i < 5; i++) add(new THREE.BoxGeometry(1.1, .3, .08).translate(0, .15, 0).rotateX(i * 1.2566), jante);
+    const g = geos[j] = new THREE.BufferGeometry();
+    for (const [n, a] of [["position", P], ["normal", N], ["color", K]]) g.setAttribute(n, new THREE.Float32BufferAttribute(a, 3));
+    return g;
+  }
+  window.roues = v => {                                 // remplace les roues cubiques
+    const m = v.mesh, pneu = mats[0x15171c], chrome = mats[0xb8bec8], carre = o => o.geometry === cube && Math.abs(o.scale.y - o.scale.z) < .01;
+    const vieux = m.children.filter((o, i) => i > 1 && o.material === pneu && carre(o) && o.scale.y >= .6 && o.scale.x < .55 && Math.abs(o.position.y - o.scale.y / 2) < .06);
+    if (!vieux.length) return;
+    v.roues = vieux.map(o => {
+      m.children.filter(q => q.material === chrome && carre(q) && q.position.distanceTo(o.position) < .02).forEach(q => m.remove(q));
+      const r = new THREE.Mesh(geo(v.tu?.j | 0), matR); r.position.copy(o.position); r.scale.set(o.scale.x * 1.05, o.scale.y, o.scale.y); r.castShadow = true; m.remove(o); m.add(r); return r;
+    });
+  };
+  const lum = [0, 1, 2].map(() => { const l = new THREE.PointLight(0xffffff, 0, 9, 2); scene.add(l); return l; });   // nombre fixe : pas de recompilation
+  const arcC = new THREE.Color(), mo = window.objets.montrer;
+  window.objets.montrer = (q, d) => { mo(q, d); for (const v of [q.v, ...(q.g || [])]) if (v?.corps) { if (v.fz !== v.corps) { v.fz = v.corps; window.roues(v); } extra.add(v); } };
+  const cs = cameraSuivi; cameraSuivi = function (dt) {
+    cs(dt);
+    for (const v of extra) if (!v.mesh.parent) extra.delete(v);
+    const pres = [], centre = dedans ? { x: PIECE, z: 0 } : joueur.pos;
+    for (const v of [...voitures, ...extra]) {
+      const p = v.mesh.position; if (!v.mesh.visible) continue;
+      if (v.roues) {
+        const a = v.mesh.rotation.y, d = v.av2 ? (p.x - v.av2.x) * Math.sin(a) + (p.z - v.av2.y) * Math.cos(a) : 0, g = geo(v.tu?.j | 0);
+        (v.av2 ||= new THREE.Vector2()).set(p.x, p.z);
+        for (const r of v.roues) { if (r.geometry !== g) r.geometry = g; if (d && Math.abs(d) < 5) r.rotation.x += d / (r.scale.y / 2 * v.mesh.scale.y); }
+      }
+      if (v.tu?.n) { const q = Math.hypot(p.x - centre.x, p.z - centre.z); if (q < 60) pres.push([q, v]); }
+    }
+    const on = window.neonOn !== false; pres.sort((a, b) => a[0] - b[0]);
+    lum.forEach((l, i) => {
+      l.visible = on; const e = on && pres[i]; l.intensity = e ? 3 : 0; if (!e) return;
+      const v = e[1]; l.position.set(v.mesh.position.x, v.mesh.position.y + .35, v.mesh.position.z);
+      if (v.tu.n === 10) l.color.copy(arcC.setHSL((temps * .25) % 1, 1, .55)); else l.color.setHex(window.coulT[v.tu.n]);
+    });
+  };
 }
 
 Math.random = alea0;
