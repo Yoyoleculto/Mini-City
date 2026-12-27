@@ -4870,7 +4870,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   };
   setInterval(() => {                                   // mon trajet : 10 points par seconde
     if (!canal) return void (trace.length = 0);
-    const v = joueur.voiture, p = joueur.pos, e = [r1(p.x), r1(p.y), r1(p.z), r1(v ? v.angle : mesh.rotation.y)];
+    const v = joueur.voiture, p = joueur.pos, e = [r1(p.x), r1(p.y), r1(p.z), r1(v ? v.mesh.rotation.y : mesh.rotation.y)];
     if (String(e) !== String(trace.dernier)) { trace.push(e); trace.dernier = e; if (trace.length > 120) trace.shift(); }
   }, 100);
   function rejouer(q, dt) {                             // rejoue le trajet reçu, plus vite si on a pris du retard
@@ -5074,7 +5074,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     const v = joueur.voiture, p = joueur.pos, r = x => Math.round(x * 10) / 10;
     const k = !v ? null : v.moto ? "moto" : v.yacht ? "yacht" : v.bateau ? "bateau" : v.vol || window.spDe(v) || "voiture";
     const d = { id: user.id, n: pseudo(), cache, k, c: v?.corps.material.color.getHex(), ty: v?.type || 0,
-      p: [r(p.x), r(p.y), r(p.z), r(v ? v.angle : mesh.rotation.y)],
+      p: [r(p.x), r(p.y), r(p.z), r(v ? v.mesh.rotation.y : mesh.rotation.y)],
       pol: chaleur >= 1 ? voitures.filter(o => o.police && !o.vol && !o.epave && dist(o.pos, p) < 120).sort((a, b) => dist(a.pos, p) - dist(b.pos, p)).slice(0, 5).map(o => [r(o.pos.x), r(o.pos.z), r(o.angle), ...(o.agent ? [r(o.agent.pos.x), r(o.agent.pos.z)] : [])]) : [] };
     d.tj = trace.splice(0).slice(-40); d.deg = degats.splice(0, 30);
     d.pris = voitures.filter(o => o.nid !== undefined && aMoi(o)).map(o => o.nid); partage(d);
@@ -6475,11 +6475,11 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   let canal = null;
   setInterval(() => {
     const c = window.reseau?.canal(); if (!c || c === canal) return; canal = c; const s = c.send.bind(c);
-    c.send = m => { if (m.event === "s") { const d = m.payload; d.tu = joueur.voiture?.tu || 0; d.an = window.etatAuto();
+    c.send = m => { if (m.event === "s") { const d = m.payload; d.tu = joueur.voiture?.tu || 0; d.an = window.etatAuto(); d.dg = joueur.voiture?.deg || 0;
       if (d.g) d.tug = d.g.map(e => voitures.find(w => w.tu && Math.hypot(w.pos.x - e[3], w.pos.z - e[5]) < .2)?.tu || 0); } return s(m); };
   }, 500);
   const mo = window.objets.montrer; window.objets.montrer = (q, d) => {
-    mo(q, d); if (q.v) { q.v.an = d.an; q.v.tu = d.tu || {}; tuner(q.v); }
+    mo(q, d); if (q.v) { q.v.an = d.an; q.v.deg = Array.isArray(d.dg) ? d.dg.slice(0, 4).map(x => +x || 0) : null; window.degats(q.v); q.v.tu = d.tu || {}; tuner(q.v); }
     (q.g || []).forEach((o, i) => { if (o?.corps) { o.tu = d.tug?.[i] || {}; tuner(o); } });
   };
   let t1 = 0, t2 = 0;
@@ -6837,7 +6837,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
 // ============ PARTIE 22 : AIDE ============
 {
   const AIDE = {
-    "🎮 Contrôles": ["Tactile : joystick pour bouger, glisse l'écran pour regarder, bouton orange pour l'action du lieu.", "Clavier : ZQSD, Espace (saut/frein), F (véhicule), E (action), Maj (sprint/nitro), Tab (armes), P (menu), M (carte).", "Voiture : H klaxon, J/L clignotants, I warning, U feux de route, O portes, Y coffre."],
+    "🎮 Contrôles": ["Tactile : joystick pour bouger, glisse l'écran pour regarder, bouton orange pour l'action du lieu.", "Clavier : ZQSD, Espace (saut/frein), F (véhicule), E (action), Maj (sprint/nitro), Tab (armes), P (menu), M (carte).", "Dérapage : à vive allure, tourne en tenant FREIN (Espace). Plus il dure, plus il rapporte (200 $ max), sans choc.", "Les chocs abîment l'avant, l'arrière ou un côté. Très abîmée, la voiture perd de la vitesse ou tire d'un côté : répare au garage.", "Voiture : H klaxon, J/L clignotants, I warning, U feux de route, O portes, Y coffre."],
     "💰 Argent et niveaux": ["Gagne avec les missions, métiers, l'histoire, les coffres, les DAB, la pêche et les défis.", "Gagner de l'argent donne de l'XP ; chaque niveau et succès rapporte une prime. La banque protège ton argent de l'amende."],
     "📖 Histoire": ["Menu → Histoire. Suis le repère jaune et le texte en haut.", "Après un échec, reprends au dernier point. Les missions finies peuvent être rejouées.", "SABOTER/POSER : reste à pied sur le point et tape vite le bouton.", "Poursuite : détruis le véhicule avec tirs ou chocs. Tes choix changent la fin."],
     "🎯 Missions": ["Menu → Missions : suis le repère avant la fin du chrono.", "Pompier : prends le camion, va au feu, descends, vise et maintiens TIRER.", "Ambulance : arrête-toi près du patient, descends, tape SOIGNER, remonte et va à l'hôpital.", "Dépannage : ACCROCHER la voiture derrière la dépanneuse puis va au garage."],
@@ -7139,6 +7139,84 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
 // ============ PARTIE 26 : PAS D'ÉTOILES EN MISSION DE COMBAT ============
 {
   const cr = crime; crime = function (n) { if (!["hist", "job", "convoi", "contrat"].includes(mission?.def.cle)) cr(n); };
+}
+
+// ============ PARTIE 27 : DÉRAPAGE, TRACES DE PNEUS, DÉGÂTS PAR ZONE ============
+{
+  const sol = v => v && !v.vol && !v.bateau && !v.moto && !v.rem;
+  // ---- Traces : un seul objet à dessiner, les plus anciennes sont réutilisées ----
+  const NT = 400, traces = new THREE.InstancedMesh(cube, new THREE.MeshBasicMaterial({ color: 0x17181c, transparent: true, opacity: .55, depthWrite: false }), NT), o = new THREE.Object3D();
+  o.scale.set(0, 0, 0); o.updateMatrix(); for (let i = 0; i < NT; i++) traces.setMatrixAt(i, o.matrix); traces.frustumCulled = false; scene.add(traces);
+  let kt = 0, tf = 0;
+  function marque(x, z, a, l) { o.position.set(x, .12, z); o.rotation.y = a; o.scale.set(.32, .02, l); o.updateMatrix(); traces.setMatrixAt(kt = (kt + 1) % NT, o.matrix); traces.instanceMatrix.needsUpdate = true; }
+  // ---- Dégâts : zones 0 avant, 1 arrière, 2 gauche, 3 droite (3 niveaux) ----
+  window.degats = v => {
+    const niv = (v.deg || [0, 0, 0, 0]).map(x => Math.min(3, x / 25 | 0)), sig = String(niv);
+    if (v.dsig === sig && v.dc === v.corps) return;
+    if (v.dg) v.mesh.remove(v.dg); v.dg = null; v.dsig = sig; v.dc = v.corps;
+    if (!sol(v) || !niv.some(n => n)) return;
+    const g = v.dg = new THREE.Group(), c = v.corps, W = c.scale.x, H = c.scale.y, L = c.scale.z, y = c.position.y, top = y + H / 2;
+    const b = (l, h, p, col, x, Y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(cube, typeof col === "number" ? mat(col) : col); m.scale.set(l, h, p); m.position.set(x, Y, z); m.rotation.set(rx, ry, rz); g.add(m); };
+    [1, -1].forEach((s, i) => { const n = niv[i], z = s * (L / 2 + .08); if (!n) return;            // avant / arrière
+      for (let k = 0; k < n + 1; k++) b(.45, .28, .1, k % 2 ? 0x2b2f36 : 0x4a4f5a, -W * .35 + k * W * .23, y + (k % 2 ? .12 : -.1), z, k * .3, 0, k * .7);
+      b(.55, .28, .06, 0x0a0a0a, s * W * .3, y + .1, z + s * .06); b(.3, .03, .04, 0xdfe6ea, s * W * .3, y + .1, z + s * .1, 0, 0, .7);   // phare brisé
+      if (n > 1) b(W * .85, .08, L * .2, c.material, 0, top + .2, s * L * .36, -s * .28, 0, .06);                                  // capot / coffre tordu
+      if (n > 2) b(W * 1.05, .2, .22, 0x15171c, .15, y - H * .4, z + s * .2, 0, s * .12, .22); });                                  // pare-chocs qui pend
+    [1, -1].forEach((s, i) => { const n = niv[2 + i], x = s * (W / 2 + .11); if (!n) return;          // gauche (+x) / droite
+      for (let k = 0; k < 3; k++) b(.03, .03, L * .25, 0xc9ced6, x, y - .15 + k * .14, L * (.18 - k * .16), k * .12);                // rayures
+      if (n > 1) { for (let k = 0; k < 4; k++) b(.07, H * .45, .4, k % 2 ? 0x2b2f36 : 0x4a4f5a, x - s * .02, y, -.6 + k * .36, k * .6);
+        const gl = v.mesh.children[1]; for (let k = 0; k < 4; k++) b(.02, .03, .7, 0xffffff, s * (gl.scale.x / 2 + .03), gl.position.y, gl.position.z, k * .8); }  // vitre fêlée
+      if (n > 2) b(.08, H * .85, 1.4, c.material, x + s * .2, y - .1, .1, 0, s * .22, s * .1); });                                    // portière enfoncée
+    v.mesh.add(g);
+  };
+  const ab = abimer; abimer = function (v, n) {
+    const avant = v.pv; ab(v, n); const perte = avant - v.pv; if (perte < 2 || !sol(v)) return;
+    let z = Math.random() * 4 | 0;
+    const autre = voitures.find(w => w !== v && dist(w.pos, v.pos) < 4.2);
+    if (autre) { const a = ecartAngle(Math.atan2(autre.pos.x - v.pos.x, autre.pos.z - v.pos.z), v.angle); z = Math.abs(a) < .8 ? 0 : Math.abs(a) > 2.3 ? 1 : a > 0 ? 2 : 3; }
+    else if (v === joueur.voiture && Math.abs(v.vitesse) > 8) z = v.vitesse > 0 ? 0 : 1;
+    (v.deg ||= [0, 0, 0, 0])[z] = Math.min(100, v.deg[z] + perte * .9); v.choc = temps; window.degats(v);
+  };
+  // ---- Dérapage (frein + virage) ----
+  let score = 0, debut = 0;
+  const dr = document.createElement("div"); dr.style.cssText = "position:fixed;top:48px;left:50%;transform:translateX(-50%);font:900 24px system-ui;color:#ffd23f;text-shadow:0 2px 6px #000;pointer-events:none"; document.body.append(dr);
+  const co = conduire; conduire = function (v, dt) {
+    if (!sol(v) || v !== joueur.voiture) return co(v, dt);
+    const d = v.deg, frein = entree.saut, veut = frein && Math.abs(entree.x) > .3 && v.vitesse > (v.glisse ? 8 : 13);
+    if (veut && !v.glisse) debut = temps;
+    v.glisse = veut;
+    if (veut) entree.saut = false;                       // on glisse au lieu de freiner
+    co(v, dt); entree.saut = frein;
+    if (joueur.voiture !== v) return;
+    if (veut) { v.angle -= entree.x * 1.3 * dt; v.vitesse *= 1 - .25 * dt; }
+    v.slip = (v.slip || 0) + ((veut ? entree.x * (.55 + .25 * amb.pluie) : 0) - (v.slip || 0)) * Math.min(1, (veut ? 5 : 3) * dt);
+    if (d) { if (d[0] >= 75) v.vitesse *= 1 - .12 * dt; const tire = (d[2] >= 75 ? 1 : 0) - (d[3] >= 75 ? 1 : 0); if (tire) v.angle += tire * .1 * dt * Math.min(1, v.vitesse / 10); }
+    v.mesh.rotation.y = v.angle - v.slip;
+    if (veut && !(v.choc > debut)) { score += v.vitesse * dt * 12; dr.textContent = "🔥 DRIFT " + (score | 0); if (libre("crisse", .11)) ton("moteurs", hasard(850, 1100), .12, "sawtooth", .035); }
+    else if (score) { const g = v.choc > debut ? 0 : Math.min(200, score / 8 | 0); score = 0; dr.textContent = ""; if (g >= 5) { argent += g; hud(); message("🔥 Beau dérapage : +" + g + " $"); } }
+  };
+  // ---- Traces et fumée pour tous (les tiens, ceux des autres joueurs) ----
+  const distants = new Set(), mo = window.objets.montrer;
+  window.objets.montrer = (q, d) => { mo(q, d); if (q.v) distants.add(q.v); };
+  const gc = gererCiel; gererCiel = function (dt) {
+    gc(dt); if (!joueur.voiture && score) { score = 0; dr.textContent = ""; } if (dedans || (tf += dt) < .06) return; const pas = tf; tf = 0;
+    for (const v of distants) if (!v.mesh.parent) distants.delete(v);
+    for (const v of new Set([joueur.voiture, ...distants])) {
+      if (!sol(v)) continue;
+      const p = v.mesh.position, a = v.mesh.rotation.y, av = v.av3; v.av3 = { x: p.x, z: p.z, v: av ? Math.hypot(p.x - av.x, p.z - av.z) / pas : 0 };
+      if (!av || p.y > .6) continue;
+      const vit = v.av3.v, dep = Math.atan2(p.x - av.x, p.z - av.z), glisse = vit > 7 && vit < 80 && Math.abs(ecartAngle(dep, a)) > .2 && Math.abs(ecartAngle(dep, a)) < 1.4;
+      const freine = v === joueur.voiture && entree.saut && vit > 12;
+      if (!glisse && !freine) continue;
+      for (const s of [-1, 1]) { const x = p.x - Math.sin(a) * 1.4 + Math.cos(a) * s * 1.05, z = p.z - Math.cos(a) * 1.4 - Math.sin(a) * s * 1.05;
+        marque(x, z, dep, Math.min(3, vit * pas + .15)); if (glisse && Math.random() < .5) fumee({ x, y: -1.3, z }, 0xcfd3d8, hasard(.4, .7)); }
+    }
+    const v = joueur.voiture; if (v?.deg && v.pv >= CONFIG.pvVoiture - .5) { v.deg = null; window.degats(v); }
+  };
+  setInterval(() => { for (const v of voitures) if (v.deg) { if (v.pv >= CONFIG.pvVoiture - .5) v.deg = null; window.degats(v); } }, 1000);
+  const dn = donnees; donnees = () => { const d = dn(), vs = vehSauvables(); (d.vehs || []).forEach((e, k) => { if (vs[k]?.deg) e.deg = vs[k].deg; }); return d; };
+  const ap = appliquer; appliquer = function (d) { ap(d); (d.vehs || []).forEach(e => { if (!e.deg) return;
+    const v = voitures.find(w => !w.ia && !w.pnj && !w.police && Math.hypot(w.pos.x - e.x, w.pos.z - e.z) < .05); if (v) v.deg = [...e.deg]; }); };
 }
 
 Math.random = alea0;
