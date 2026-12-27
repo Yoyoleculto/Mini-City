@@ -6544,22 +6544,48 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   const ui = document.createElement("div"); ui.style.cssText = "position:fixed;inset:0;z-index:9;display:none;flex-direction:column;justify-content:space-between";
   ui.innerHTML = "<div style='height:11vh;background:#000'></div><div style='background:#000e;padding:14px;text-align:center;min-height:30vh'><b style='color:#ffd23f;font-size:20px'></b><p style='margin:10px;font-size:18px'></p><div></div></div>"; document.body.append(ui);
   const [nomEl, txtEl, btEl] = ui.lastChild.children;
+  const LOOK = { M: [0xe0ac69, 1, 0x9aa0a8, 0x5c4033, 0x2b2d42], L: [0xffdbac, 2, 0xb5651d, 0xff5fa2, 0x3a4a6b], S: [0xf1c29b, 1, 0x1b1b1b, 0x2bb34a, 0x2b2d42],
+    I: [0xc68642, 2, 0x1b1b1b, 0x1d3fa8, 0x14213d], V: [0xf1c29b, 3, 0xd62839, 0x15171c, 0x15171c] };
+  function acteur(q, x, z) {
+    const g = creerHumain(0xff7b00), b = (l, h, p, c, X, Y, Z) => boite(g, l, h, p, c, X, Y, Z);
+    if (q === "Y") window.skin.mettre(g); else { const [peau, coupe, cheveux, haut, bas] = LOOK[q]; window.skin.mettre(g, { peau, coupe, cheveux, haut, bas }); }
+    for (const e of [-.12, .12]) b(.07, .07, .03, 0x15171c, e, 2.24, .29);
+    b(.2, .04, .03, 0x7a3b3b, 0, 2.03, .29);
+    if (q === "M") { b(.5, .22, .1, 0x9aa0a8, 0, 1.97, .3); b(.96, .5, .54, 0x3a2a1a, 0, 1.2, 0); }
+    if (q === "S") { for (const e of [-.13, .13]) b(.2, .14, .02, 0x4dd8ff, e, 2.24, .31); b(.64, .18, .64, 0xd62839, 0, 2.55, 0); }
+    if (q === "I") { b(.66, .18, .66, 0x14213d, 0, 2.6, 0); b(.14, .14, .03, 0xffd23f, .22, 1.6, .26); }
+    if (q === "V") { b(.56, .08, .05, 0xd62839, 0, 2.24, .3); b(.98, 1.2, .1, 0x2a7a3b, 0, 1.2, -.32); g.scale.setScalar(1.12); }
+    g.position.set(x, 0, z); collision(g.position, .8, true); return g;
+  }
   function scene2(texte, lieu, fin, choix) {
-    const l = texte.split("|").map(s => [QUI[s[0]], s.slice(2)]); let i = 0, anim;
+    const l = texte.split("|").map(s => [QUI[s[0]], s.slice(2), s[0]]); let i = 0, anim;
+    const ax = lieu.x + (joueur.voiture ? 4 : 0), az = lieu.z, A = { Y: acteur("Y", ax - 1.3, az) };
+    l.forEach(([, , q]) => A[q] ||= acteur(q, ax + 1.3, az)); mesh.visible = false;
     cine = { p: lieu, a: 0 }; pause = true; entree.tir = entree.appui = false; ui.style.display = "flex"; document.exitPointerLock?.();
     const btn = (t, f) => { const b = document.createElement("button"); b.className = "mini"; b.style.cssText = "position:static;margin:4px;font-size:16px"; b.textContent = t; b.onclick = f; btEl.append(b); };
-    const out = c => { clearInterval(anim); cine = null; ui.style.display = "none"; pause = false; fin(c); };
+    const out = c => { clearInterval(anim); Object.values(A).forEach(g => scene.remove(g)); mesh.visible = !joueur.voiture; cine = null; ui.style.display = "none"; pause = false; fin(c); };
     const voir = () => {
-      clearInterval(anim); btEl.textContent = ""; const [qui, t] = l[i]; nomEl.textContent = qui; let k = 0;
-      anim = setInterval(() => { txtEl.textContent = t.slice(0, ++k); if (k >= t.length) clearInterval(anim); }, 22);
+      clearInterval(anim); btEl.textContent = ""; const [qui, t, q] = l[i]; nomEl.textContent = qui; let k = 0;
+      const autre = q === "Y" ? (l.slice(0, i).reverse().find(x => x[2] !== "Y") || l.find(x => x[2] !== "Y"))?.[2] : "Y";
+      for (const n in A) A[n].visible = n === q || n === autre;
+      cine.q = A[q]; cine.o = A[autre] || null; cine.fin = performance.now() + t.length * 32;
+      if (cine.o) { const a = cine.q.position, b = cine.o.position; cine.q.rotation.y = Math.atan2(b.x - a.x, b.z - a.z); cine.o.rotation.y = cine.q.rotation.y + Math.PI; }
+      const hz = { Y: 330, M: 210, L: 640, S: 480, I: 540, V: 150 }[q];
+      anim = setInterval(() => { txtEl.textContent = t.slice(0, ++k); const ch = t[k - 1];
+        if (k % 2 && /[\p{L}\d]/u.test(ch || "")) { const f = hz * (1 + (ch.toLowerCase().charCodeAt(0) % 9) / 22); ton("voix", f, .055, q === "V" ? "sawtooth" : "triangle", .22, f * (k % 4 === 1 ? 1.12 : .9)); }
+        if (k >= t.length) clearInterval(anim); }, 32);
       if (i < l.length - 1) btn("Suite ▶", () => { i++; voir(); }); else if (choix) choix.forEach((c, n) => btn(c, () => out(n))); else btn("▶ Continuer", () => out(0));
     };
     voir();
   }
   const cs = cameraSuivi; cameraSuivi = function (dt) {
     if (!cine) return cs(dt);
-    cine.a += dt * .25; const p = cine.p;
-    camera.position.set(p.x + Math.sin(cine.a) * 16, 9, p.z + Math.cos(cine.a) * 16); camera.lookAt(p.x, 2, p.z);
+    const q = cine.q; if (!q) return;
+    const a = q.position, r = q.rotation.y, t = performance.now() / 1000, parle = performance.now() < cine.fin;
+    q.u.bras[1].rotation.x = parle ? -.6 + Math.sin(t * 7) * .35 : 0; q.u.bras[0].rotation.x = parle ? Math.sin(t * 4) * .2 : 0;
+    q.children[5].position.y = 2.18 + (parle ? Math.sin(t * 14) * .025 : 0);
+    let c; for (const [d, cote] of [[4.2, 1.8], [4.2, -1.8], [2.6, 0]]) { c = { x: a.x + Math.sin(r) * d + Math.cos(r) * cote, z: a.z + Math.cos(r) * d - Math.sin(r) * cote }; if (!dansMur(c.x, 2.6, c.z)) break; }
+    camera.position.set(c.x, 2.8 + Math.sin(t * .5) * .1, c.z); camera.lookAt(a.x, 1.7, a.z);
   };
   const fe = fermer; fermer = function () { if (!cine) fe(); };
   // ---- Ennemis, objets, étapes ----
@@ -6588,31 +6614,47 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
       return fin(() => l.find(o => !o.pris)?.mesh.position || c, () => {
         for (const o of l) if (!o.pris) { o.mesh.rotation.y += .04; if (!joueur.voiture && dist(joueur.pos, o.mesh.position) < 2.5) { o.pris = true; scene.remove(o.mesh); ton("interface", 900, .1); } }
         const r = l.filter(o => !o.pris).length; txt = "Ramasse à pied : " + (n - r) + "/" + n; return l.length && !r;
-      }, () => { l = Array.from({ length: n }, (_, i) => { const m = boite(scene, .9, .9, .9, 0xffd23f, c.x + Math.sin(i * 2.2) * 6, .8, c.z + Math.cos(i * 2.2) * 6); collision(m.position, .8); const o = { mesh: m }; objs.push(o); return o; }); }); }
-    if (type === "h") { let q = 0, t = temps;
+      }, () => { l = Array.from({ length: n }, (_, i) => { const ox = c.x + Math.sin(i * 2.2) * 6, oz = c.z + Math.cos(i * 2.2) * 6, m = window.objJob?.(ox, oz) || boite(scene, .9, .9, .9, 0xffd23f, ox, .8, oz); collision(m.position, .8); const o = { mesh: m }; objs.push(o); return o; }); }); }
+    if (type === "h") { let q = 0, t = temps, pr = null, ok = false;
       return fin(() => c, () => {
         const pres = !joueur.voiture && atteint(c, 6); q = Math.max(0, q - (temps - t) * 8); t = temps;
         if (pres) lab = typeof n === "string" ? n : "SABOTER", act = () => { q += 9; ton("interface", 300 + q * 6, .05); fumee({ x: c.x, y: 0, z: c.z }, 0xff7b00, .4); };
-        txt = pres ? "Tape vite le bouton ! " + Math.min(100, Math.round(q)) + " %" : "Va au point indiqué (à pied)"; return q >= 100;
-      }); }
+        txt = pres ? "Tape vite le bouton ! " + Math.min(100, Math.round(q)) + " %" : "Va au point indiqué (à pied)"; if (q >= 100 && !ok) { ok = true; window.objFini?.(pr); } return ok;
+      }, () => { pr = window.objJob?.(c.x + 1.8, c.z + 1.8); if (pr) objs.push({ mesh: pr }); }); }
     if (type === "p") { let v;
       return fin(() => v ? v.pos : c, () => { txt = "Détruis le véhicule en fuite (tirs, chocs) : " + Math.round(v.pv / CONFIG.pvVoiture * 100) + " %"; return v.epave; },
         () => { v = creerVoiture(0x1f7a2e, false, 1); placer(v); for (let i = 0; i < 40 && (dist(v.pos, c) > 90); i++) placer(v); v.mien = true; voitures.push(v); objs.push({ v }); }); }
     if (type === "r") { let k = 0, q = c; const l = Array.from({ length: n }, () => q = pointRue(q));
-      return fin(() => l[k] || c, () => { txt = "Passe les points en véhicule : " + k + "/" + n; if (enVoiture(l[k])) { k++; ton("interface", 900, .1); } return k >= n; }); }
+      return fin(() => l[k] || c, () => {
+        if (l.props === undefined) { l.props = 1; for (const q of l) { const o = window.objJob?.(q.x + 6.5, q.z + 6.5); if (!o) break; objs.push({ mesh: o }); const h = creerHumain(choix([0xff8fab, 0x90dbf4, 0xcaffbf])); h.position.set(q.x + 7.8, 0, q.z + 6.5); objs.push({ mesh: h }); } } txt = "Passe les points en véhicule : " + k + "/" + n; if (enVoiture(l[k])) { k++; ton("interface", 900, .1); } return k >= n; }); }
     if (type === "s") return fin(() => planque, () => { txt = "Sème la police (ou rejoins la planque)"; return chaleur < 1; }, () => { chaleur = 3; calme = 0; });
     return fin(() => c, () => { txt = "Fuis la zone : " + Math.round(dist(joueur.pos, c)) + "/90 m"; return dist(joueur.pos, c) > 90; });
   }
-  function jouer() {
-    const i = H.n, [nom, intro, et] = M[i]; if (mission) finMission(false);
-    if (dedans) return message("Sors d'abord");
-    fermer(); CONFIG.gainsMissions["hist"] = 300 + i * 150;
-    scene2(intro, pt(et[0][1] || "p"), () => lancerMission({ cle: "hist", nom, temps: 300, creer: () => et.map(etape) }));
+  function lancer(i, k = 0, rejeu = false) {
+    const [nom, intro, et] = M[i]; if (dedans) return message("Sors d'abord");
+    if (mission) finMission(false); fermer(); CONFIG.gainsMissions.hist = (300 + i * 150) >> (rejeu ? 1 : 0);
+    const go = () => lancerMission({ cle: "hist", nom, i, rejeu, temps: 300, creer: m => { m.base = k; return et.slice(k).map(etape); } });
+    if (!k) return scene2(intro, pt(et[0][1] || "p"), go);
+    if (joueur.voiture) sortir();
+    const q = pt(et[k - 1][1] || "p"); joueur.pos.set(q.x + 6, 0, q.z + 6); joueur.vy = 0; collision(joueur.pos, .8); joueur.pv = CONFIG.vieJoueur;
+    const c = H.cp.armes; if (c) { c.p.forEach((v, n) => { if (v) possede[n] = true; }); c.m.forEach((v, n) => mun[n] = Math.max(mun[n], v)); arme = c.a; }
+    if (et.slice(k).some(e => "vrp".includes(e[0]))) { if (auto && !joueur.voiture) retirer(auto); auto = creerVoiture(0x8c2f39, false, 2); auto.ia = false; auto.mien = true; auto.pos.set(joueur.pos.x + 3, 0, joueur.pos.z); collision(auto.pos, 2); voitures.push(auto); }
+    go(); hud(); message("↻ Reprise : étape " + (k + 1) + "/" + et.length);
   }
+  let auto = null;
+  const jouer = () => lancer(H.n);
+  const reprendre = () => lancer(H.cp.n, H.cp.k);
   const fm = finMission; finMission = function (r) {
     const m = mission; fm(r); if (!m || !["hist", "job"].includes(m.def.cle)) return;
     for (const o of objs) { if (o.v) { if (o.v !== joueur.voiture) retirer(o.v); } else { scene.remove(o.mesh); const k = pietons.indexOf(o); if (k >= 0) pietons.splice(k, 1); } }
-    objs = []; act = null; if (!r || m.def.cle === "job") return;
+    objs = []; act = null; if (m.def.cle === "job") return window.finJob(m, r);
+    if (!r) {
+      if (!m.def.rejeu) { H.cp = { n: m.def.i, k: (m.base || 0) + m.k, armes: m.armes };
+        setTimeout(() => { if (!mission && !pause && H.cp) ouvrir("💥 Mission échouée", [["↻ Reprendre au point de reprise", reprendre], ["↺ Recommencer la mission", jouer]]); }, 1500); }
+      return;
+    }
+    if (m.def.rejeu) return scene2(M[m.def.i][3], joueur.pos.clone(), () => message("Mission rejouée"));
+    delete H.cp;
     const i = H.n, [, , , outro, choix] = M[i];
     scene2(outro, joueur.pos.clone(), c => {
       if (choix) H.sang += c; H.n++; sauver();
@@ -6622,6 +6664,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     }, choix);
   };
   const gm = gererMission; gererMission = function (dt) { act = null; gm(dt);
+    if (mission?.def.cle === "hist" && mission.vu !== mission.k) { mission.vu = mission.k; mission.armes = { p: [...possede], m: [...mun], a: arme }; }
     for (const p of objs) if (p.gang && !p.hs) { const d = dist(p.pos, joueur.pos); p.peur = 0;
       if (d < 30 && ligneDeVue(p.pos, joueur.pos)) { const a = Math.atan2(joueur.pos.x - p.pos.x, joueur.pos.z - p.pos.z); p.mesh.rotation.y = a;
         if ((p.t -= dt) <= 0) { p.t = 1.6; p.mesh.u.tir = .4; const q = a + hasard(-.12, .12); tirer(p.pos.x + Math.sin(q), 1.4, p.pos.z + Math.cos(q), q, 4, true); } } }
@@ -6629,16 +6672,58 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   const cx = contexte; contexte = function () { return act && mission ? [lab, act] : cx(); };
   function menuHistoire() {
     const i = H.n, L = [[i < M.length ? "▶ " + (i + 1) + ". " + M[i][0] + " (+" + (300 + i * 150) + " $)" : "🏆 Histoire terminée", jouer, i >= M.length]];
-    M.slice(0, i).forEach((m, k) => L.push(["✅ " + (k + 1) + ". " + m[0]]));
+    if (H.cp && H.cp.n === i && H.cp.k > 0) L.unshift(["↻ Reprendre au point de reprise", reprendre, false, "background:#2bb34a"]);
+    if (i) L.push(["Rejouer une mission (récompense divisée par 2)"]);
+    M.slice(0, i).forEach((m, k) => L.push(["↺ " + (k + 1) + ". " + m[0], () => lancer(k, 0, true)]));
     if (i >= M.length) L.push(["↺ Recommencer l'histoire", () => { H = { n: 0, sang: 0 }; sauver(); menuHistoire(); }]);
     ouvrir("📖 Le Venin · " + i + "/" + M.length, L, false, menuPrincipal);
   }
-  const x = () => [1 + Math.random() * 12 | 0, 2 + Math.random() * 11 | 0];
-  const JOBS = [["🗑 Éboueur", 500, () => [["c", x(), 6], ["c", x(), 6], ["a", "g"]]], ["🔧 Réparateur de réseau", 600, () => [1, 2, 3].map(() => ["h", x(), "RÉPARER"])],
-    ["🌿 Jardinier", 450, () => [["h", x(), "TAILLER"], ["c", x(), 5], ["h", x(), "TONDRE"]]], ["🎯 Chasseur de primes", 900, () => [["p", x()], ["b", x(), 3]]],
-    ["🍕 Livreur de pizzas", 550, () => [["c", "a", 3], ["r", x(), 4]]], ["🛡 Agent de sécurité", 700, () => [["d", x(), 3]]]];
-  const metiers = () => ouvrir("💼 Métiers", JOBS.map(([nom, gain, f]) => [nom + " : " + gain + " $", () => {
-    if (dedans) quitterMaison(); if (mission) finMission(false); CONFIG.gainsMissions.job = gain; lancerMission({ cle: "job", nom, temps: 240, creer: () => f().map(etape) }); }]), false, menuPrincipal);
+  const x = () => [1 + Math.random() * 12 | 0, 2 + Math.random() * 11 | 0], liste = (n, f) => Array.from({ length: n }, f);
+  // nom, salaire de base, tenue [gilet, casquette], objet, étapes (b = bonus de travail selon le niveau)
+  const JOBS = [["🗑 Éboueur", 800, [0xff7b00, 0xff7b00], "sac", b => [["c", x(), 6 + b], ["c", x(), 6 + b], ["a", "g"]]],
+    ["🔧 Réparateur de réseau", 950, [0x1d6fe0, 0xffd23f], "borne", b => liste(3 + b, () => ["h", x(), "RÉPARER"])],
+    ["🌿 Jardinier", 700, [0x2bb34a, 0xc9a227], "plante", b => [["h", x(), "TAILLER"], ["c", x(), 5 + b], ["h", x(), "TONDRE"]]],
+    ["🎯 Chasseur de primes", 1300, [0x15171c, 0x5c3a21], "prime", b => [["p", x()], ["b", x(), 3 + b]]],
+    ["🍕 Livreur de pizzas", 850, [0xd62839, 0xd62839], "pizza", b => [["c", "a", 3 + b], ["r", x(), 4 + b]]],
+    ["🛡 Agent de sécurité", 1100, [0x14213d, 0x14213d], "caisse", b => [["d", x(), 3 + b]]]];
+  let PRO = {}, tenue = null, type = "";
+  const niv = i => Math.min(10, 1 + Math.floor((Math.sqrt(8 * (PRO[i] || 0) + 1) - 1) / 2)), paie = i => Math.round(JOBS[i][1] * (1 + .3 * (niv(i) - 1)));
+  const TITRES = ["Débutant", "Apprenti", "Ouvrier", "Qualifié", "Confirmé", "Expert", "Chef", "Maître", "Élite", "Légende"];
+  // ---- objets détaillés (géométries partagées) ----
+  const boule = new THREE.SphereGeometry(1, 10, 8), cone = new THREE.ConeGeometry(1, 1, 8), rond = new THREE.CylinderGeometry(1, 1, 1, 14);
+  function objet(x0, z0) {
+    const g = new THREE.Group(); g.position.set(x0, 0, z0); scene.add(g);
+    const a = (geo, c, x, y, z, sx, sy, sz) => { const m = new THREE.Mesh(geo, mat(c)); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.castShadow = true; g.add(m); return m; };
+    if (type === "sac") { for (const [dx, dz, e] of [[0, 0, 1], [.7, .3, .75]]) { a(boule, 0x1b1f24, dx, .45 * e, dz, .55 * e, .5 * e, .55 * e); a(cone, 0x1b1f24, dx, e, dz, .18 * e, .3 * e, .18 * e); a(rond, 0xffd23f, dx, .93 * e, dz, .11 * e, .07, .11 * e); } }
+    else if (type === "borne") { a(cube, 0x9aa0a8, 0, 1, 0, 1.1, 1.8, .7); a(cube, 0x555b66, 0, 1.97, 0, 1.25, .15, .85); a(cube, 0x2b2d42, 0, 1, .36, .04, 1.6, .02); a(cone, 0xffd23f, -.27, 1.35, .37, .2, .34, .03); a(cube, 0x15171c, -.27, 1.32, .4, .04, .15, .02);
+      g.voyant = a(boule, 0xff2020, .28, 1.55, .38, .1, .1, .06); for (const [c, dx] of [[0xd62839, .2], [0x1d6fe0, .45]]) a(rond, c, dx, .5, .42, .035, .8, .035).rotation.z = dx; }
+    else if (type === "plante") { for (const [dx, y, dz, r] of [[0, .7, 0, .75], [.6, .5, .2, .5], [-.6, .55, -.1, .55], [.1, 1.3, 0, .45]]) a(boule, 0x2f8a46, dx, y, dz, r, r * .9, r);
+      for (let k = 0; k < 9; k++) a(boule, [0xff5fa2, 0xffd23f, 0xffffff][k % 3], Math.cos(k * .7) * .75, .5 + (k % 4) * .25, Math.sin(k * .7) * .75, .1, .1, .1); }
+    else if (type === "pizza") { for (let k = 0; k < 3; k++) { a(cube, 0xe9d8b0, 0, .5 + k * .2, 0, 1.1, .17, 1.1).rotation.y = k * .15; } a(rond, 0xd62839, 0, 1, 0, .35, .02, .35); a(rond, 0xffd23f, 0, 1.015, 0, .2, .02, .2); a(cube, 0x6b4a2f, 0, .2, 0, 1.3, .4, 1.3); }
+    else { a(cube, 0x8a5a3b, 0, .6, 0, 1.3, 1.2, 1.3); for (const y of [.12, 1.08]) a(cube, 0x5a3d31, 0, y, 0, 1.36, .14, 1.36); for (const s of [-1, 1]) a(cube, 0x5a3d31, 0, .6, s * .66, .14, 1.6, .04).rotation.z = s * .78; }
+    return g;
+  }
+  window.objJob = (x0, z0) => mission?.def.job !== undefined ? objet(x0, z0) : null;
+  window.objFini = g => { if (!g) return; if (g.voyant) g.voyant.material = mat(0x2bff6a); else g.scale.y = .65; ton("interface", 1200, .2, "triangle", .2, 1700); };
+  function habit(c) {
+    if (tenue) mesh.remove(tenue); tenue = null; if (!c) return;
+    tenue = new THREE.Group(); const b = (l, h, p, col, X, Y, Z) => boite(tenue, l, h, p, col, X, Y, Z);
+    b(.96, .8, .56, c[0], 0, 1.4, 0); for (const y of [1.2, 1.55]) b(.98, .08, .58, 0xf4f4f4, 0, y, 0); b(.66, .2, .66, c[1], 0, 2.58, 0); b(.6, .06, .28, c[1], 0, 2.5, .42); mesh.add(tenue);
+  }
+  function travailler(i) {
+    const [nom, , habits, obj, f] = JOBS[i]; if (dedans) quitterMaison(); if (mission) finMission(false);
+    type = obj; habit(habits); CONFIG.gainsMissions.job = paie(i);
+    lancerMission({ cle: "job", job: i, nom, temps: 260, creer: () => f(Math.floor(niv(i) / 3)).map(etape) });
+  }
+  window.finJob = (m, r) => {
+    habit(null); const i = m.def.job; if (!r || i === undefined) return;
+    const avant = niv(i), bonus = Math.max(0, Math.round(m.temps * 2)); PRO[i] = (PRO[i] || 0) + 1; argent += bonus; hud(); sauver();
+    message(niv(i) > avant ? "⭐ Promotion : " + TITRES[niv(i) - 1] + " (niv " + niv(i) + ") · salaire " + paie(i) + " $" : "💼 Salaire + bonus rapidité " + bonus + " $");
+  };
+  const metiers = () => ouvrir("💼 Métiers", [...JOBS.map(([nom], i) => { const n = niv(i), suite = n < 10 ? " · " + (n * (n + 1) / 2 - (PRO[i] || 0)) + " mission(s) avant promotion" : " · niveau max";
+    return [nom + " · " + TITRES[n - 1] + " (niv " + n + ") : " + paie(i) + " $" + suite, () => travailler(i)]; }), ["Salaire +30 % par niveau, plus de travail aux niveaux 3, 6 et 9, bonus si tu finis vite"]], false, menuPrincipal);
+  const dnJ = donnees; donnees = () => ({ ...dnJ(), metiers: PRO });
+  const apJ = appliquer; appliquer = function (d) { habit(null); apJ(d); PRO = { ...d.metiers }; };
   window.metiers = metiers; window.etape = etape;
   const ou = ouvrir; ouvrir = function (titre, liste, ...r) { return ou(titre, titre.startsWith("Menu ·") ? [["💼 Métiers", metiers], ["📖 Histoire " + H.n + "/" + M.length, menuHistoire, false, "background:#8c2f39;font-size:18px"], ...liste] : liste, ...r); };
   const dn = donnees; donnees = () => ({ ...dn(), histoire: H });
@@ -6754,9 +6839,9 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   const AIDE = {
     "🎮 Contrôles": ["Tactile : joystick pour bouger, glisse l'écran pour regarder, bouton orange pour l'action du lieu.", "Clavier : ZQSD, Espace (saut/frein), F (véhicule), E (action), Maj (sprint/nitro), Tab (armes), P (menu), M (carte).", "Voiture : H klaxon, J/L clignotants, I warning, U feux de route, O portes, Y coffre."],
     "💰 Argent et niveaux": ["Gagne avec les missions, métiers, l'histoire, les coffres, les DAB, la pêche et les défis.", "Gagner de l'argent donne de l'XP ; chaque niveau et succès rapporte une prime. La banque protège ton argent de l'amende."],
-    "📖 Histoire": ["Menu → Histoire. Suis le repère jaune et le texte en haut.", "SABOTER/POSER : reste à pied sur le point et tape vite le bouton.", "Poursuite : détruis le véhicule avec tirs ou chocs. Tes choix changent la fin."],
+    "📖 Histoire": ["Menu → Histoire. Suis le repère jaune et le texte en haut.", "Après un échec, reprends au dernier point. Les missions finies peuvent être rejouées.", "SABOTER/POSER : reste à pied sur le point et tape vite le bouton.", "Poursuite : détruis le véhicule avec tirs ou chocs. Tes choix changent la fin."],
     "🎯 Missions": ["Menu → Missions : suis le repère avant la fin du chrono.", "Pompier : prends le camion, va au feu, descends, vise et maintiens TIRER.", "Ambulance : arrête-toi près du patient, descends, tape SOIGNER, remonte et va à l'hôpital.", "Dépannage : ACCROCHER la voiture derrière la dépanneuse puis va au garage."],
-    "💼 Métiers": ["🗑 Éboueur : ramasse les 2 tas de 6 sacs à pied, puis va au garage.", "🔧 Réparateur : 3 bornes, tape vite RÉPARER à chacune.", "🌿 Jardinier : TAILLER, ramasser 5 déchets, puis TONDRE.", "🎯 Chasseur de primes : détruis le véhicule, puis abats le chef et ses gardes.", "🍕 Pizza : prends 3 pizzas à l'armurerie puis passe les 4 points en véhicule.", "🛡 Sécurité : survis aux 3 vagues."],
+    "💼 Métiers": ["Chaque mission réussie te fait progresser : salaire et travail augmentent avec le niveau.", "🗑 Éboueur : ramasse les 2 tas de 6 sacs à pied, puis va au garage.", "🔧 Réparateur : 3 bornes, tape vite RÉPARER à chacune.", "🌿 Jardinier : TAILLER, ramasser 5 déchets, puis TONDRE.", "🎯 Chasseur de primes : détruis le véhicule, puis abats le chef et ses gardes.", "🍕 Pizza : prends 3 pizzas à l'armurerie puis passe les 4 points en véhicule.", "🛡 Sécurité : survis aux 3 vagues."],
     "🎰 Casino": ["Plage ouest. Choisis la mise puis un jeu.", "Machine à sous : paire ×1,5, triple ×12.", "Roulette : rouge/noir ×2, douzaine ×3, zéro ×36.", "Blackjack : approche 21 sans dépasser, bats le croupier.", "Plus ou moins : plus le pari est risqué, plus il paie. Encaisse avant de perdre ; égalité = perdu.", "Crash : démarre à ×0,2. Encaisser sous ×1 fait perdre une partie de la mise ; la fusée peut exploser à tout moment."],
     "🚗 Véhicules": ["Garage (violet) : réparer, peindre, améliorer, garer, vendre.", "Concession : entre et approche-toi d'une voiture pour l'acheter ; le bornier du fond vend le reste.", "Station : bouton ESSENCE. Remorque : ATTELER, puis CHARGER un bateau."],
     "🔧 Tuning": ["Zone rose sur la plage est, en véhicule.", "Jantes, autocollants, néon, aileron, vitres, phares, fumée, toit."],
