@@ -6842,9 +6842,71 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
 }
 // ============ PARTIE 24 : SAISONS (Halloween, Noël, Nouvel An, hiver) ============
 {
-  const NOMS = { auto: "Automatique", normal: "Normal", halloween: "🎃 Halloween", noel: "🎄 Noël", an: "🎆 Nouvel An", hiver: "❄ Hiver" };
-  const dateS = () => { const d = new Date(), m = d.getMonth() + 1, j = d.getDate();
-    return (m === 10 && j >= 20) || (m === 11 && j <= 2) ? "halloween" : m === 12 && j < 31 ? "noel" : (m === 12 && j === 31) || (m === 1 && j <= 5) ? "an" : m <= 2 ? "hiver" : "normal"; };
+  const NOMS = { auto: "Automatique", normal: "Normal", halloween: "🎃 Halloween", noel: "🎄 Noël", an: "🎆 Nouvel An", hiver: "❄ Hiver", valentin: "💘 Saint-Valentin", paques: "🐰 Pâques", ete: "🏖 Été" };
+  const paques = y => { const a = y % 19, b = y / 100 | 0, c = y % 100, h = (19 * a + b - (b >> 2) - ((b - ((b + 8) / 25 | 0) + 1) / 3 | 0) + 15) % 30,
+    l = (32 + 2 * (b % 4) + 2 * (c >> 2) - h - c % 4) % 7, n = h + l - 7 * ((a + 11 * h + 22 * l) / 451 | 0) + 114; return new Date(y, (n / 31 | 0) - 1, n % 31 + 1); };
+  const dateS = () => { const d = new Date(), m = d.getMonth() + 1, j = d.getDate(), e = (d - paques(d.getFullYear())) / 864e5;
+    return (m === 10 && j >= 20) || (m === 11 && j <= 2) ? "halloween" : m === 12 && j < 31 ? "noel" : (m === 12 && j === 31) || (m === 1 && j <= 5) ? "an" : e >= -14 && e < 8 ? "paques"
+      : m === 2 && j >= 7 && j <= 14 ? "valentin" : m <= 2 ? "hiver" : (m === 6 && j >= 21) || m === 7 || m === 8 ? "ete" : "normal"; };
+  const ICO = { halloween: ["🎃", "Citrouilles"], noel: ["🎁", "Cadeaux"], an: ["🎁", "Cadeaux"], paques: ["🥚", "Œufs"], ete: ["🍦", "Glaces"], valentin: ["💘", "Cœurs"] };
+  // ---- Modèles détaillés : une géométrie fusionnée par modèle, partagée ----
+  const cacheM = {}, litM = new THREE.MeshLambertMaterial({ vertexColors: true }), glowM = new THREE.MeshBasicMaterial({ vertexColors: true });
+  const Sp = r => new THREE.SphereGeometry(r, 12, 9), Cy = (a, b, h, n = 10) => new THREE.CylinderGeometry(a, b, h, n), Co = (r, h, n = 12) => new THREE.ConeGeometry(r, h, n),
+    Bx = (l, h, p) => new THREE.BoxGeometry(l, h, p), To = (r, t, a = 6.283) => new THREE.TorusGeometry(r, t, 6, 18, a);
+  function modele(cle, fn) {
+    let geos = cacheM[cle];
+    if (!geos) {
+      const lots = [[[], [], []], [[], [], []]], c = new THREE.Color();
+      fn((g, col, x = 0, y = 0, z = 0, o = {}) => {
+        if (o.s) g.scale(...o.s); if (o.r) { g.rotateX(o.r[0]); g.rotateY(o.r[1]); g.rotateZ(o.r[2]); } g.translate(x, y, z);
+        const n = g.index ? g.toNonIndexed() : g, [P, N, K] = lots[o.g ? 1 : 0]; c.setHex(col);
+        P.push(...n.attributes.position.array); N.push(...n.attributes.normal.array); for (let i = 0; i < n.attributes.position.count; i++) K.push(c.r, c.g, c.b);
+      });
+      geos = cacheM[cle] = lots.map(l => { if (!l[0].length) return null; const g = new THREE.BufferGeometry();
+        ["position", "normal", "color"].forEach((n, i) => g.setAttribute(n, new THREE.Float32BufferAttribute(l[i], 3))); return g; });
+    }
+    const gr = new THREE.Group(); geos.forEach((g, i) => { if (g) { const m = new THREE.Mesh(g, i ? glowM : litM); m.castShadow = !i; gr.add(m); } }); return gr;
+  }
+  const poser = (m, x, y, z, e = 1) => { m.position.set(x, y, z); m.scale.setScalar(e); deco.add(m); return m; };
+  const cadeau = i => modele("cad" + i, a => { const c = [0xd62839, 0x1f8a4c, 0x1d6fe0, 0x8e44ad][i], r = i === 0 ? 0xffd23f : 0xf4f4f4;
+    a(Bx(1, .8, 1), c, 0, .4, 0); a(Bx(1.1, .2, 1.1), c, 0, .9, 0); a(Bx(1.12, 1.02, .18), r, 0, .51, 0); a(Bx(.18, 1.02, 1.12), r, 0, .51, 0);
+    for (const e of [-1, 1]) { a(To(.19, .06), r, e * .2, 1.13, 0, { r: [0, 0, e * .5] }); a(Bx(.14, .04, .4), r, e * .12, 1.03, .22, { r: [0, e * .6, 0] }); }
+    a(Sp(.1), r, 0, 1.07, 0); for (const x of [-.3, .3]) for (const y of [.25, .65]) { a(Sp(.06), r, x, y, .5); a(Sp(.06), r, x, y, -.5); } });
+  const citrouille = () => modele("cit", a => { for (let k = 0; k < 10; k++) { const t = k * .6283; a(Sp(.38), k % 2 ? 0xf5760a : 0xe56a00, Math.sin(t) * .27, .52, Math.cos(t) * .27, { s: [1, 1.3, 1] }); }
+    a(Cy(.07, .13, .35, 6), 0x4a6b1f, .04, 1.08, 0, { r: [0, 0, -.3] }); a(Sp(.2), 0x3f8f2f, .22, 1, 0, { s: [1.3, .15, .8] });
+    for (const e of [-1, 1]) a(Co(.13, .2, 3), 0xffe14d, e * .22, .66, .64, { s: [1, 1, .25], g: 1 }); a(Co(.07, .12, 3), 0xffe14d, 0, .5, .67, { s: [1, 1, .25], g: 1 });
+    for (let k = -3; k <= 3; k++) a(Bx(.11, k % 2 ? .1 : .16, .04), 0xffe14d, k * .09, .3 + k * k * .012, .65 - Math.abs(k) * .025, { g: 1 }); });
+  const oeuf = i => modele("oe" + i, a => { const c = [0xff8fab, 0x90dbf4, 0xffd23f, 0xbdb2ff][i];
+    a(To(.5, .14), 0xc9a227, 0, .14, 0, { r: [1.571, 0, 0] }); a(Cy(.45, .4, .1), 0x8a6d1f, 0, .08, 0); a(Sp(.45), c, 0, .75, 0, { s: [1, 1.35, 1] });
+    for (const [y, r] of [[.6, .44], [.98, .4]]) a(To(r, .045), 0xffffff, 0, y, 0, { r: [1.571, 0, 0] });
+    for (let k = 0; k < 8; k++) a(Sp(.065), [0xff4d6d, 0x2bb34a][k % 2], Math.sin(k * .785) * .44, .79, Math.cos(k * .785) * .44); });
+  const glace = i => modele("gl" + i, a => { a(Co(.3, .8), 0xd9a05b, 0, .45, 0, { r: [3.1416, 0, 0] }); for (const h of [.6, .72]) a(To(h * .34, .02), 0xb87a3a, 0, h, 0, { r: [1.571, 0, 0] });
+    const c = [0xff8fab, 0xfff1c1, 0x7a4a2a, 0x9be8b0]; a(Sp(.34), c[i], 0, .98, 0); a(Sp(.29), c[(i + 1) % 4], 0, 1.34, 0); a(Sp(.1), 0xd62839, 0, 1.68, 0); });
+  const coeur = () => modele("coe", a => { for (const e of [-1, 1]) a(Sp(.36), 0xff2d6f, e * .24, 1.05, 0, { g: 1 }); a(Co(.56, .75, 16), 0xff2d6f, 0, .62, 0, { r: [3.1416, 0, 0], s: [1, 1, .63], g: 1 }); });
+  const sapinM = () => modele("sap", a => { a(Cy(.8, 1.1, 4), 0x6b4a2f, 0, 2, 0);
+    for (let k = 0; k < 6; k++) { const r = 5.6 - k * .8, y = 4.4 + k * 1.7; a(Co(r, 3.2, 14), k % 2 ? 0x1f6b3a : 0x26804a, 0, y, 0); a(Co(r * .55, .9, 14), 0xf4f8ff, 0, y + .85, 0);
+      a(To(r * .72, .09), 0xffd23f, 0, y - .7, 0, { r: [1.571 + (k % 2 ? .08 : -.08), 0, 0], g: 1 });
+      for (let j = 0; j < 9; j++) { const t = j * .698 + k; a(Sp(.27), [0xff2233, 0x4dd8ff, 0xffd23f, 0xff4dd2][(j + k) % 4], Math.cos(t) * r * .84, y - 1.05, Math.sin(t) * r * .84, { g: 1 }); } }
+    a(new THREE.OctahedronGeometry(1), 0xffe14d, 0, 15.6, 0, { s: [.5, 1.3, .3], g: 1 }); a(new THREE.OctahedronGeometry(1), 0xffe14d, 0, 15.6, 0, { s: [1.3, .5, .3], g: 1 }); });
+  const bonhomme = () => modele("bon", a => { for (const [r, y] of [[.75, .7], [.55, 1.75], [.4, 2.55]]) a(Sp(r), 0xf7faff, 0, y, 0);
+    a(Co(.09, .5), 0xff7b00, 0, 2.55, .6, { r: [1.571, 0, 0] }); for (const e of [-.14, .14]) a(Sp(.055), 0x111111, e, 2.68, .36);
+    for (const y of [1.55, 1.8, 2.02]) a(Sp(.07), 0x111111, 0, y, .53); a(To(.36, .09), 0xd62839, 0, 2.2, 0, { r: [1.571, 0, 0] }); a(Bx(.18, .6, .08), 0xd62839, .2, 1.9, .48);
+    a(Cy(.45, .45, .06), 0x15171c, 0, 2.9, 0); a(Cy(.28, .28, .5), 0x15171c, 0, 3.15, 0); a(Cy(.29, .29, .1), 0xd62839, 0, 2.98, 0);
+    for (const e of [-1, 1]) a(Cy(.035, .05, 1, 5), 0x6b4a2f, e * .85, 1.95, 0, { r: [0, 0, -e * 1.1] }); });
+  const traineauM = () => modele("tra", a => { a(Bx(2.4, .3, 4), 0x8c1c2b, 0, 0, -3); for (const e of [-1, 1]) { a(Bx(.2, 1.1, 3.6), 0xd62839, e * 1.2, .6, -3.1); a(To(.6, .1, 3.14), 0xffd23f, e * 1.2, -.1, -1.1, { r: [0, 1.571, 0] }); a(Bx(.15, .15, 4.6), 0xffd23f, e * 1.2, -.55, -3); }
+    a(Sp(.75), 0xd62839, 0, 1.2, -3, { s: [1, 1.1, .9] }); a(Sp(.4), 0xf1c29b, 0, 2.3, -2.9); a(Sp(.35), 0xffffff, 0, 2.05, -2.65, { s: [1, 1.1, .6] }); a(Co(.4, .8), 0xd62839, 0, 2.95, -3); a(Sp(.13), 0xffffff, 0, 3.4, -3); a(Sp(.95), 0x8a5a3b, 0, 1.1, -4.6);
+    for (const z of [2, 5, 8]) for (const x of [-1, 1]) { a(Sp(.5), 0x8a5a3b, x, .1, z, { s: [.9, .9, 1.7] }); a(Cy(.2, .28, .9), 0x8a5a3b, x, .6, z + .75, { r: [.6, 0, 0] }); a(Sp(.34), 0x9c6b3f, x, 1.05, z + 1.1, { s: [1, 1, 1.3] });
+      a(Sp(.11), z === 8 && x > 0 ? 0xff2233 : 0x222222, x, 1, z + 1.55, { g: 1 }); for (const e of [-1, 1]) { a(Cy(.04, .05, .8, 5), 0xe6d3a3, x + e * .25, 1.55, z + 1, { r: [0, 0, -e * .5] }); a(Cy(.03, .03, .4, 5), 0xe6d3a3, x + e * .42, 1.7, z + 1, { r: [0, 0, -e * 1.4] }); }
+      for (const dx of [-.25, .25]) for (const dz of [-.5, .5]) a(Cy(.09, .07, .9, 6), 0x6b4a2f, x + dx, -.55, z + dz, { r: [dz * .5, 0, 0] }); }
+      a(Cy(.03, .03, 9, 4), 0x4a2c17, 0, .3, 3.5, { r: [1.571, 0, 0] }); });
+  const fantome = () => modele("fan", a => { a(Sp(.7), 0xeef3ff, 0, 1.4, 0, { g: 1 }); a(Cy(.7, .8, 1.1, 14), 0xeef3ff, 0, .85, 0, { g: 1 }); for (let k = 0; k < 7; k++) a(Co(.27, .5, 6), 0xeef3ff, Math.sin(k * .9) * .55, .1, Math.cos(k * .9) * .55, { r: [3.1416, 0, 0], g: 1 });
+    for (const e of [-.25, .25]) a(Sp(.12), 0x111122, e, 1.5, .66, { s: [1, 1.5, .5], g: 1 }); a(Sp(.14), 0x111122, 0, 1.1, .74, { s: [1, 1.4, .4], g: 1 }); });
+  const lapin = () => modele("lap", a => { a(Sp(.65), 0xf4ede4, 0, .7, 0, { s: [1, 1.1, 1.1] }); a(Sp(.45), 0xf4ede4, 0, 1.6, .3); a(Sp(.24), 0xffffff, 0, .6, -.75);
+    for (const e of [-1, 1]) { a(Sp(.18), 0xf4ede4, e * .2, 2.35, .2, { s: [.8, 3, .6], r: [0, 0, -e * .15] }); a(Sp(.1), 0xff9ec0, e * .2, 2.35, .29, { s: [.8, 3.4, .5], r: [0, 0, -e * .15] }); a(Sp(.07), 0x222222, e * .18, 1.72, .7); a(Sp(.24), 0xf4ede4, e * .38, .16, .45, { s: [.8, .6, 1.5] }); }
+    a(Sp(.08), 0xff7a9c, 0, 1.55, .76); });
+  const parasol = i => modele("par" + i, a => { const c = [0xd62839, 0x1d6fe0, 0xffc300][i]; a(Cy(.07, .07, 3, 6), 0xf4f4f4, 0, 1.5, 0);
+    for (let k = 0; k < 8; k++) a(new THREE.ConeGeometry(2, .9, 3, 1, false, k * .7854, .7854), k % 2 ? 0xffffff : c, 0, 3.1, 0);
+    a(Sp(.12), c, 0, 3.6, 0); a(Bx(1.1, .06, 2.4), c, 1.7, .25, 0); for (let k = -1; k <= 1; k++) a(Bx(1.12, .07, .28), 0xffffff, 1.7, .26, k * .65); a(Sp(.4), 0xffffff, -1.4, .4, .6); a(To(.4, .08), c, -1.4, .4, .6); });
   let force = "auto", S = "normal", F = { cle: "", pris: [] }, deco = new THREE.Group(), objs = [], traineau = null, sapin = null, etin = [], tS = 0, tF = 0, minuit = false;
   scene.add(deco);
   const neige = () => S === "noel" || S === "an" || S === "hiver";
@@ -6860,10 +6922,9 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   const parc = () => { for (let d = 0; d < N; d++) for (let i = (N / 2 | 0) - d; i <= (N / 2 | 0) + d; i++) for (let j = (N / 2 | 0) - d; j <= (N / 2 | 0) + d; j++)
     if (i > 1 && j > 1 && i < N && j < N && (i * 7 + j * 3) % 5 === 0) return { x: rue(i) + P / 2, z: rue(j) + P / 2 }; return { x: 0, z: 0 }; };
   function objet(i) {                                   // 25 positions fixes sur les trottoirs
-    const a = (i * 5 + 2) % (N - 2) + 2, c = (i * 11 + 3) % (N - 2) + 2, x = rue(a) + 7, z = rue(c) + 9 + (i % 4) * 6, g = new THREE.Group();
-    if (S === "halloween") { b(g, 1.1, .9, 1.1, M(0xff7b00), 0, .6, 0); b(g, .2, .35, .2, 0x2f8a46, 0, 1.2, 0); for (const e of [-.25, .25]) b(g, .18, .18, .05, mc[1], e, .75, .56); }
-    else { b(g, 1, 1, 1, mc[i % 4], 0, .6, 0); b(g, 1.04, 1.04, .2, 0xffffff, 0, .6, 0); b(g, .2, 1.04, 1.04, 0xffffff, 0, .6, 0); }
-    g.position.set(x, 0, z); collision(g.position, .7); deco.add(g); return g;
+    const a = (i * 5 + 2) % (N - 2) + 2, c = (i * 11 + 3) % (N - 2) + 2, x = rue(a) + 7, z = rue(c) + 9 + (i % 4) * 6, k = i % 4;
+    const g = S === "halloween" ? citrouille() : S === "paques" ? oeuf(k) : S === "ete" ? glace(k) : S === "valentin" ? coeur() : cadeau(k);
+    g.position.set(x, 0, z); collision(g.position, .8); deco.add(g); return g;
   }
   function changer(n) {
     S = n;
@@ -6871,18 +6932,20 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     deco.traverse(o => { if (o.isSprite) { o.material.map.dispose(); o.material.dispose(); } }); scene.remove(deco); deco = new THREE.Group(); scene.add(deco);
     objs = []; traineau = sapin = null; flocons.visible = false;
     if (S === "normal") return;
-    const lamp = decors.filter(d => d.type === "lampadaire");
-    if (S === "halloween") instances(lamp.filter((_, i) => i % 3 === 0).map(d => [d.x + .8, .4, d.z]), .8, .7, .8, M(0xff7b00));
+    const lamp = decors.filter(d => d.type === "lampadaire"), flotte = (m, y) => (m.userData.f = y, m);
+    if (S === "halloween") { lamp.forEach((d, i) => { if (i % 9 === 0) poser(citrouille(), d.x + 1.1, 0, d.z, .9); if (i % 41 === 7) flotte(poser(fantome(), d.x + 2, 1.5, d.z + 2), 1.5); }); }
+    if (neige()) lamp.forEach((d, i) => { if (i % 31 === 4) poser(bonhomme(), d.x + 1.6, 0, d.z + 1.6).rotation.y = i; });
     if (S === "noel" || S === "an") {
       mc.forEach((m, k) => instances(lamp.flatMap((d, i) => [0, 1, 2, 3, 4, 5].filter(j => (i + j) % 4 === k).map(j => [d.x + Math.sin(j) * .25, 1 + j * .55, d.z + Math.cos(j) * .25])), .18, .18, .18, m));
-      sapin = parc(); const x = sapin.x, z = sapin.z;
-      b(deco, 1.6, 4, 1.6, 0x6b4a2f, x, 2, z);
-      for (let k = 0; k < 6; k++) { const w = 10 - k * 1.5; b(deco, w, 2, w, 0x1f6b3a, x, 4 + k * 1.8, z); for (let j = 0; j < 8; j++) { const a = j / 8 * 6.283 + k; b(deco, .45, .45, .45, mc[(j + k) % 4], x + Math.cos(a) * w * .55, 4 + k * 1.8, z + Math.sin(a) * w * .55); } }
-      b(deco, 1.4, 1.4, .4, mc[1], x, 15.5, z).rotation.z = .78;
+      sapin = parc(); const x = sapin.x, z = sapin.z; poser(sapinM(), x, 0, z);
+      for (let i = 0; i < 12; i++) poser(cadeau(i % 4), x + Math.cos(i * .524) * 7, 0, z + Math.sin(i * .524) * 7, 1.4);
       if (S === "an") enseigne("BONNE ANNÉE 2027", x, z + 6, 19), deco.add(scene.children[scene.children.length - 1]);
     }
-    if (S === "noel") { traineau = new THREE.Group(); b(traineau, 3, 1.2, 5, 0xd62839, 0, 0, -3); b(traineau, 1.2, 1.6, 1.2, 0xd62839, 0, 1.3, -3.5); b(traineau, .8, .8, .8, 0xf1c29b, 0, 2.4, -3.5);
-      for (const z of [2, 5, 8]) for (const x of [-1, 1]) { b(traineau, .8, .9, 1.8, 0x8a5a3b, x, 0, z); b(traineau, .5, .5, .5, 0x8a5a3b, x, .8, z + 1); } b(traineau, .3, .3, .3, mc[0], 1, .8, 9.6); deco.add(traineau); }
+    if (S === "noel") traineau = poser(traineauM(), 0, 45, 0, 1.6);
+    if (S === "paques") { const p = parc(); poser(lapin(), p.x, 2.6, p.z, 3); for (let i = 0; i < 12; i++) poser(oeuf(i % 4), p.x + Math.cos(i * .524) * 8, 0, p.z + Math.sin(i * .524) * 8, 1.5);
+      lamp.forEach((d, i) => { if (i % 29 === 3) poser(lapin(), d.x + 1.3, 0, d.z, .8); }); }
+    if (S === "ete") for (let i = 0; i < 24; i++) { const c = i % 4, t = -COTE + 25 + (i >> 2) * (COTE * 2 - 50) / 5, d = COTE + 19 + (i % 3) * 2; poser(parasol(i % 3), c < 2 ? (c ? d : -d) : t, 0, c < 2 ? t : (c === 2 ? d : -d)); }
+    if (S === "valentin") lamp.forEach((d, i) => { if (i % 5 === 0) flotte(poser(coeur(), d.x, 4.6, d.z, .9), 4.6); });
     if (S !== "hiver") { const cle = S + new Date().getFullYear(); if (F.cle !== cle) F = { cle, pris: [] };
       objs = Array.from({ length: 25 }, (_, i) => F.pris.includes(i) ? null : objet(i)); }
     message(NOMS[S] + " est arrivé !");
@@ -6895,10 +6958,13 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
       ["👺 Les lutins rebelles", 2000, () => { const a = x(); return [["k", a, 6], ["b", a, 4]]; }], ["🎄 Rallumer les guirlandes", 1400, () => [1, 2, 3, 4].map(() => ["h", x(), "ALLUMER"])]],
     an: [["🎆 Préparer le feu d'artifice", 2000, () => [["c", "o", 6], ["h", x(), "INSTALLER"], ["h", x(), "INSTALLER"], ["h", x(), "ALLUMER"]]],
       ["🥂 Livraison de minuit", 1700, () => [["c", "a", 4], ["r", x(), 7]]], ["🥊 Les trouble-fêtes", 2200, () => [["d", x(), 5]]]],
+    paques: [["🥚 La grande chasse", 1500, () => [["c", x(), 8], ["c", x(), 8]]], ["🦊 Les voleurs d'œufs", 2000, () => { const a = x(); return [["p", a], ["k", a, 5], ["c", a, 6]]; }], ["🐰 Livraison du lapin", 1600, () => [["c", "g", 5], ["r", x(), 7]]]],
+    ete: [["🏄 Nettoyage de plage", 1400, () => [["c", "o", 8], ["c", x(), 6]]], ["🏁 Rallye d'été", 2000, () => [["r", x(), 10]]], ["🦈 Pirates au port", 2200, () => [["k", "o", 6], ["d", "o", 4], ["h", "o", "COULER"]]]],
+    valentin: [["💌 Lettres d'amour", 1400, () => [["c", x(), 5], ["r", x(), 5]]], ["💐 Le rival jaloux", 1900, () => { const a = x(); return [["p", a], ["b", a, 3]]; }]],
     halloween: [["🧟 Invasion", 2000, () => [["d", x(), 6]]], ["🕯 Le rituel", 1500, () => [1, 2, 3].map(() => ["h", x(), "BRISER"])], ["🎃 Citrouilles maudites", 1600, () => { const a = x(); return [["c", a, 8], ["b", a, 4], ["f", a]]; }]]
   };
   function menuFete() {
-    const L = [[S === "halloween" ? "🎃 Citrouilles : " + F.pris.length + "/25 (150 $, toutes : +10000 $)" : "🎁 Cadeaux : " + F.pris.length + "/25 (150 $, tous : +10000 $)"], ["Missions spéciales"],
+    const L = [[ICO[S].join(" ") + " : " + F.pris.length + "/25 (150 $ pièce, collection : +10000 $)"], ["Missions spéciales"],
       ...(MIS[S] || []).map(([nom, gain, f]) => [nom + " : " + gain + " $", () => { if (dedans) quitterMaison(); if (mission) finMission(false); CONFIG.gainsMissions.job = gain; lancerMission({ cle: "job", nom, temps: 260, creer: () => f().map(window.etape) }); }])];
     ouvrir(NOMS[S], L, false, menuPrincipal);
   }
@@ -6907,7 +6973,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     if (titre === "⚙ Admin") liste = [...liste, ["Saison"], { ligne: Object.keys(NOMS).map(k => [(force === k ? "✔ " : "") + NOMS[k], () => { force = k; maj(); fermer(); }]) }];
     return ou(titre, liste, ...r);
   };
-  const li = lieux; lieux = () => [...li(), ...objs.filter(o => o && dist(o.position, joueur.pos) < 150).map(o => [o.position, S === "halloween" ? "🎃" : "🎁", "#fff"]), ...(sapin ? [[sapin, "🎄", "#2bff6a"]] : [])];
+  const li = lieux; lieux = () => [...li(), ...objs.filter(o => o && dist(o.position, joueur.pos) < 150).map(o => [o.position, ICO[S][0], "#fff"]), ...(sapin ? [[sapin, "🎄", "#2bff6a"]] : [])];
   function salve() {
     const c = { x: joueur.pos.x + hasard(-60, 60), y: hasard(30, 50), z: joueur.pos.z + hasard(-60, 60) }, m = choix(mc);
     for (let k = 0; k < 14; k++) { const o = b(scene, .6, .6, .6, m, c.x, c.y, c.z); etin.push({ o, v: [hasard(-10, 10), hasard(-10, 10), hasard(-10, 10)], t: 1.5 }); }
@@ -6920,10 +6986,11 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     flocons.visible = neige() && !dedans;
     if (flocons.visible) { for (let i = 1; i < NF * 3; i += 3) if ((fl[i] -= 3 * dt) < 0) fl[i] += 30; geo.attributes.position.needsUpdate = true; flocons.position.set(joueur.pos.x, joueur.pos.y, joueur.pos.z); }
     if (traineau) { const a = temps * .08; traineau.position.set(Math.sin(a) * 120, 45, Math.cos(a) * 120); traineau.rotation.y = a + Math.PI / 2; }
+    deco.children.forEach(o => { if (o.userData.f) { o.position.y = o.userData.f + Math.sin(temps * 2 + o.position.x) * .3; o.rotation.y += dt * .6; } });
     objs.forEach((o, i) => {
       if (!o) return; o.rotation.y += dt;
       if (dedans || joueur.voiture || dist(joueur.pos, o.position) > 2.5 || joueur.pos.y > 3) return;
-      deco.remove(o); objs[i] = null; F.pris.push(i); argent += 150; message((S === "halloween" ? "🎃 " : "🎁 ") + F.pris.length + "/25 · +150 $");
+      deco.remove(o); objs[i] = null; F.pris.push(i); argent += 150; message(ICO[S][0] + " " + F.pris.length + "/25 · +150 $");
       if (F.pris.length === 25) { argent += 10000; message("🏆 Collection complète : +10000 $"); } hud(); sauver();
     });
     const d = new Date(), passage = d.getMonth() === 0 && d.getDate() === 1 && d.getHours() === 0;
@@ -6982,6 +7049,11 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
       if (v.tu.n === 10) l.color.copy(arcC.setHSL((temps * .25) % 1, 1, .55)); else l.color.setHex(window.coulT[v.tu.n]);
     });
   };
+}
+
+// ============ PARTIE 26 : PAS D'ÉTOILES EN MISSION DE COMBAT ============
+{
+  const cr = crime; crime = function (n) { if (!["hist", "job", "convoi", "contrat"].includes(mission?.def.cle)) cr(n); };
 }
 
 Math.random = alea0;
