@@ -6590,11 +6590,13 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   const fe = fermer; fermer = function () { if (!cine) fe(); };
   // ---- Ennemis, objets, étapes ----
   function gang(c, n, boss) {
+    if (mission) { const k = (mission.base || 0) + mission.k; mission.vg = mission.vk === k ? mission.vg + 1 : 0; mission.vk = k; }
+    const tag = mission ? "e" + mission.vk + "." + mission.vg + "." : "";
     return Array.from({ length: n + (boss ? 1 : 0) }, (_, i) => {
       const chef = boss && !i, g = creerHumain(chef ? 0x111111 : 0x1f7a2e), a = i * 2.4;
       g.u.arme.visible = g.u.tenu = true; if (chef) g.scale.setScalar(1.4);
       g.position.set(c.x + Math.sin(a) * (3 + i % 3 * 2), 0, c.z + Math.cos(a) * (3 + i % 3 * 2)); collision(g.position, .6, true);
-      const p = { mesh: g, pos: g.position, cible: true, fixe: true, gang: true, pv: chef ? 600 : 70, mort: 0, peur: 0, bx: 0, bz: 0, coin: 0, sens: 1, t: 1 + Math.random() };
+      const p = { cid: tag + i, mesh: g, pos: g.position, cible: true, fixe: true, gang: true, pv: chef ? 600 : 70, mort: 0, peur: 0, bx: 0, bz: 0, coin: 0, sens: 1, t: 1 + Math.random() };
       pietons.push(p); objs.push(p); return p;
     });
   }
@@ -6614,13 +6616,13 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
       return fin(() => l.find(o => !o.pris)?.mesh.position || c, () => {
         for (const o of l) if (!o.pris) { o.mesh.rotation.y += .04; if (!joueur.voiture && dist(joueur.pos, o.mesh.position) < 2.5) { o.pris = true; scene.remove(o.mesh); ton("interface", 900, .1); } }
         const r = l.filter(o => !o.pris).length; txt = "Ramasse à pied : " + (n - r) + "/" + n; return l.length && !r;
-      }, () => { l = Array.from({ length: n }, (_, i) => { const ox = c.x + Math.sin(i * 2.2) * 6, oz = c.z + Math.cos(i * 2.2) * 6, m = window.objJob?.(ox, oz) || boite(scene, .9, .9, .9, 0xffd23f, ox, .8, oz); collision(m.position, .8); const o = { mesh: m }; objs.push(o); return o; }); }); }
+      }, () => { l = Array.from({ length: n }, (_, i) => { const ox = c.x + Math.sin(i * 2.2) * 6, oz = c.z + Math.cos(i * 2.2) * 6, m = window.objJob?.(ox, oz) || boite(scene, .9, .9, .9, 0xffd23f, ox, .8, oz); collision(m.position, .8); const o = { mesh: m, cid: "c" + ((mission.base || 0) + mission.k) + "." + i }; objs.push(o); return o; }); }); }
     if (type === "h") { let q = 0, t = temps, pr = null, ok = false;
-      return fin(() => c, () => {
+      const etp = fin(() => c, () => {
         const pres = !joueur.voiture && atteint(c, 6); q = Math.max(0, q - (temps - t) * 8); t = temps;
         if (pres) lab = typeof n === "string" ? n : "SABOTER", act = () => { q += 9; ton("interface", 300 + q * 6, .05); fumee({ x: c.x, y: 0, z: c.z }, 0xff7b00, .4); };
         txt = pres ? "Tape vite le bouton ! " + Math.min(100, Math.round(q)) + " %" : "Va au point indiqué (à pied)"; if (q >= 100 && !ok) { ok = true; window.objFini?.(pr); } return ok;
-      }, () => { pr = window.objJob?.(c.x + 1.8, c.z + 1.8); if (pr) objs.push({ mesh: pr }); }); }
+      }, () => { pr = window.objJob?.(c.x + 1.8, c.z + 1.8); if (pr) objs.push({ mesh: pr }); }); etp.tap = () => q += 9; return etp; }
     if (type === "p") { let v;
       return fin(() => v ? v.pos : c, () => { txt = "Détruis le véhicule en fuite (tirs, chocs) : " + Math.round(v.pv / CONFIG.pvVoiture * 100) + " %"; return v.epave; },
         () => { v = creerVoiture(0x1f7a2e, false, 1); placer(v); for (let i = 0; i < 40 && (dist(v.pos, c) > 90); i++) placer(v); v.mien = true; voitures.push(v); objs.push({ v }); }); }
@@ -6713,7 +6715,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   function travailler(i) {
     const [nom, , habits, obj, f] = JOBS[i]; if (dedans) quitterMaison(); if (mission) finMission(false);
     type = obj; habit(habits); CONFIG.gainsMissions.job = paie(i);
-    lancerMission({ cle: "job", job: i, nom, temps: 260, creer: () => f(Math.floor(niv(i) / 3)).map(etape) });
+    const et = f(Math.floor(niv(i) / 3)); lancerMission({ cle: "job", job: i, nom, temps: 260, et, creer: () => et.map(etape) });
   }
   window.finJob = (m, r) => {
     habit(null); const i = m.def.job; if (!r || i === undefined) return;
@@ -6725,6 +6727,16 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   const dnJ = donnees; donnees = () => ({ ...dnJ(), metiers: PRO });
   const apJ = appliquer; appliquer = function (d) { habit(null); apJ(d); PRO = { ...d.metiers }; };
   window.metiers = metiers; window.etape = etape;
+  window.coopH = { objs: () => objs, act: () => act,
+    infos: d => d.cle === "hist" ? { i: d.i, et: M[d.i][2] } : { job: d.job, et: d.et },
+    rejoindre(v, depuis) {                              // v : invitation reçue
+      if (mission) finMission(false); if (dedans) quitterMaison(); fermer();
+      const h = v.i !== undefined, et = h ? M[v.i][2] : v.et;
+      const go = () => { const k = Math.min(depuis(), et.length - 1); CONFIG.gainsMissions[h ? "hist" : "job"] = v.gain;
+        if (v.job !== undefined) { type = JOBS[v.job][3]; habit(JOBS[v.job][2]); }
+        lancerMission({ cle: h ? "hist" : "job", nom: v.nom, i: v.i, job: v.job, rejeu: h && H.n !== v.i, sid: v.sid, seed: v.seed, temps: v.temps, et, creer: m => { m.base = k; return et.slice(k).map(etape); } }); };
+      h ? scene2(M[v.i][1], pt(et[0][1] || "p"), go) : go();
+    } };
   const ou = ouvrir; ouvrir = function (titre, liste, ...r) { return ou(titre, titre.startsWith("Menu ·") ? [["💼 Métiers", metiers], ["📖 Histoire " + H.n + "/" + M.length, menuHistoire, false, "background:#8c2f39;font-size:18px"], ...liste] : liste, ...r); };
   const dn = donnees; donnees = () => ({ ...dn(), histoire: H });
   const ap = appliquer; appliquer = function (d) { if (mission) finMission(false); ap(d); H = { n: 0, sang: 0, ...d.histoire }; };
@@ -6845,12 +6857,12 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     "🎰 Casino": ["Plage ouest. Choisis la mise puis un jeu.", "Machine à sous : paire ×1,5, triple ×12.", "Roulette : rouge/noir ×2, douzaine ×3, zéro ×36.", "Blackjack : approche 21 sans dépasser, bats le croupier.", "Plus ou moins : plus le pari est risqué, plus il paie. Encaisse avant de perdre ; égalité = perdu.", "Crash : démarre à ×0,2. Encaisser sous ×1 fait perdre une partie de la mise ; la fusée peut exploser à tout moment."],
     "🚗 Véhicules": ["Garage (violet) : réparer, peindre, améliorer, garer, vendre.", "Concession : entre et approche-toi d'une voiture pour l'acheter ; le bornier du fond vend le reste.", "Station : bouton ESSENCE. Remorque : ATTELER, puis CHARGER un bateau."],
     "🔧 Tuning": ["Zone rose sur la plage est, en véhicule.", "Jantes, autocollants, néon, aileron, vitres, phares, fumée, toit."],
-    "🚓 Police et armée": ["Cache-toi (benne, buisson, planque) ou change de plaques au garage pour perdre tes étoiles.", "Rester immobile près d'un policier = arrestation. 6 étoiles : l'armée."],
+    "🚓 Police et armée": ["Cache-toi (benne, buisson, planque) ou change de plaques au garage pour perdre tes étoiles.", "Rester immobile près d'un policier = arrestation. 6 étoiles : l'armée.", "Dès 2 étoiles : herses (pneus crevés, répare au garage) et chiens à pied. Sprinte, tire dessus ou monte en véhicule ; ils flairent aussi les cachettes.", "Dès 3 étoiles : barrages. Passe sur le côté ou fonce dans les barrières."],
     "🔫 Armes et banque": ["Armurerie pour acheter armes et munitions.", "Braquage : arme chargée, évite les lasers, perce le coffre, prends les sacs, rapporte-les à la planque."],
     "🎣 Pêche": ["En bateau au large : PÊCHER, FERRER quand ça mord, tape pour remonter. Vente au port."],
     "🏠 Maisons et objets": ["Achète une maison sur sa case rose : dormir soigne, le PC sauvegarde, meubles au magasin.", "Commerces et centre commercial : objets dans le Sac. Hôpital pour te soigner."],
     "🎡 Loisirs": ["Fête foraine dès 19 h, métro et bus pour voyager, animaux à caresser, étoiles secrètes."],
-    "🌐 Multijoueur": ["Menu → En ligne : serveur ou partie entre amis.", "Amis : statut, invitation, dernière connexion, messages.", "Serveur → Joueurs : expulser, bannir, historique (selon tes droits).", "Activités : course avec mise et fourgon blindé à percer."]
+    "🌐 Multijoueur": ["Missions à plusieurs : en ligne, lance une mission d'histoire, de métier ou d'événement ; les autres reçoivent une invitation. Ennemis, objets et sabotages sont communs, et chacun touche la récompense.", "Menu → En ligne : serveur ou partie entre amis.", "Amis : statut, invitation, dernière connexion, messages.", "Serveur → Joueurs : expulser, bannir, historique (selon tes droits).", "Activités : course avec mise et fourgon blindé à percer."]
   };
   const ui = document.createElement("div"); ui.style.cssText = "position:fixed;inset:0;z-index:30;display:none;flex-direction:column;align-items:center;gap:8px;overflow:auto;padding:16px;background:#0b1526f5";
   const bt = document.createElement("button"); bt.className = "mini"; bt.textContent = "❓"; bt.style.cssText = "right:calc(min(140px,28vh) + 22px);z-index:29;font-size:18px";
@@ -7050,7 +7062,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   };
   function menuFete() {
     const L = [[ICO[S].join(" ") + " : " + F.pris.length + "/25 (150 $ pièce, collection : +10000 $)"], ["Missions spéciales"],
-      ...(MIS[S] || []).map(([nom, gain, f]) => [nom + " : " + gain + " $", () => { if (dedans) quitterMaison(); if (mission) finMission(false); CONFIG.gainsMissions.job = gain; lancerMission({ cle: "job", nom, temps: 260, creer: () => f().map(window.etape) }); }])];
+      ...(MIS[S] || []).map(([nom, gain, f]) => [nom + " : " + gain + " $", () => { if (dedans) quitterMaison(); if (mission) finMission(false); CONFIG.gainsMissions.job = gain; const et = f(); lancerMission({ cle: "job", nom, temps: 260, et, creer: () => et.map(window.etape) }); }])];
     ouvrir(NOMS[S], L, false, menuPrincipal);
   }
   const ou = ouvrir; ouvrir = function (titre, liste, ...r) {
@@ -7217,6 +7229,149 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   const dn = donnees; donnees = () => { const d = dn(), vs = vehSauvables(); (d.vehs || []).forEach((e, k) => { if (vs[k]?.deg) e.deg = vs[k].deg; }); return d; };
   const ap = appliquer; appliquer = function (d) { ap(d); (d.vehs || []).forEach(e => { if (!e.deg) return;
     const v = voitures.find(w => !w.ia && !w.pnj && !w.police && Math.hypot(w.pos.x - e.x, w.pos.z - e.z) < .05); if (v) v.deg = [...e.deg]; }); };
+}
+
+// ============ PARTIE 28 : BARRAGES, HERSES, CHIENS POLICIERS ============
+{
+  let bar = null, tb = 6, tc = 4, tm = 0;
+  const chiens = [], roule = v => v && !v.vol && !v.bateau;
+  const bloc = (g, l, h, p, c, x, y, z) => boite(g, l, h, p, c, x, y, z);
+  // ---- Barrage et herse ----
+  function herse(g, z) {
+    bloc(g, 7.5, .08, .7, 0x15171c, -2, .12, z);
+    for (let k = 0; k < 24; k++) bloc(g, .1, .35, .1, 0xcfd6dd, -5.6 + k * .31, .3, z + (k % 2 ? .18 : -.18)).rotation.z = k % 2 ? .4 : -.4;
+  }
+  function poser() {
+    const v = joueur.voiture, p = joueur.pos; if (!roule(v) || Math.abs(v.vitesse) < 8) return;
+    const s = Math.sin(v.angle) * Math.sign(v.vitesse), c = Math.cos(v.angle) * Math.sign(v.vitesse), nord = Math.abs(c) > .9, est = Math.abs(s) > .9;
+    if (!nord && !est) return;
+    const route = rue(carrefour(nord ? p.x : p.z)); if (Math.abs((nord ? p.x : p.z) - route) > 7) return;
+    const sens = Math.sign(nord ? c : s), loin = (nord ? p.z : p.x) + sens * 85; if (Math.abs(loin) > MOITIE - 10) return;
+    const g = new THREE.Group(); g.position.set(nord ? route : loin, 0, nord ? loin : route); g.rotation.y = nord ? (sens > 0 ? 0 : Math.PI) : sens * Math.PI / 2; scene.add(g);
+    bar = { g, voit: [], barr: [], herse: null, grand: chaleur >= 3 };
+    if (bar.grand) {
+      for (const x of [-3.2, 2.2]) { const mo = motosOK; motosOK = false; const a = creerVoiture(0x1b1f2a, true, 0); motosOK = mo; a.ia = false; const q = g.localToWorld(new THREE.Vector3(x, 0, 2.5)); a.pos.set(q.x, 0, q.z); a.angle = a.mesh.rotation.y = g.rotation.y + Math.PI / 2; voitures.push(a); bar.voit.push(a); }
+      for (const x of [-4.5, -1.5, 1.5, 4.5]) { const b = new THREE.Group(); b.position.set(x, 0, -.5); g.add(b);
+        for (let k = 0; k < 4; k++) bloc(b, .6, .45, .15, k % 2 ? 0xf4f4f4 : 0xd62839, -.9 + k * .6, 1, 0); for (const e of [-1, 1]) bloc(b, .15, 1.2, .5, 0x555b66, e, .6, 0); bloc(b, .25, .25, .25, 0xffc300, 0, 1.4, 0); bar.barr.push(b); }
+    }
+    bar.herse = new THREE.Group(); g.add(bar.herse); herse(bar.herse, -9);
+    message(bar.grand ? "🚧 Barrage de police droit devant !" : "⚠ Herse sur la route !");
+  }
+  function retirerBarrage() { if (!bar) return; scene.remove(bar.g); for (const a of bar.voit) if (a.police && a !== joueur.voiture && a !== maVoiture) retirer(a); bar = null; tb = hasard(14, 24); }
+  function majBarrage(dt) {
+    if (!bar) { if (chaleur >= 2 && !dedans && (tb -= dt) <= 0) { tb = 1; poser(); } return; }
+    if (chaleur < 1 || dist(joueur.pos, bar.g.position) > 170) return retirerBarrage();
+    const v = joueur.voiture; if (!roule(v) || v.pos.y > .5) return;
+    const q = bar.g.worldToLocal(v.pos.clone()), vit = Math.abs(v.vitesse);
+    if (vit > 3 && Math.abs(q.z + 9) < 2 && q.x > -6.5 && q.x < 2.5 && !v.creve) { v.creve = true; abimer(v, 18); ton("impacts", 1800, .3, "sawtooth", .25, 200); message("💥 Pneus crevés ! Répare au garage"); }
+    for (const b of bar.barr) if (!b.userData.casse && Math.hypot(q.x - b.position.x, q.z - b.position.z) < 2 && vit > 6) { b.userData.casse = true; b.position.z += 2.5; b.position.y = .3; b.rotation.set(1.4, hasard(-1, 1), hasard(-.5, .5)); v.vitesse *= .7; abimer(v, vit * .5); }
+  }
+  // ---- Chiens ----
+  function creerChien(x, z) {
+    const g = new THREE.Group(), fauve = 0xa9713d, noir = 0x1d1a18; g.position.set(x, 0, z); scene.add(g);
+    bloc(g, .55, .55, 1.3, fauve, 0, .85, 0); bloc(g, .59, .3, .8, 0x1d3fa8, 0, 1.02, .05); bloc(g, .6, .08, .2, 0xffffff, 0, 1.05, .05);
+    bloc(g, .46, .44, .5, fauve, 0, 1.3, .8); bloc(g, .26, .22, .34, noir, 0, 1.2, 1.18); bloc(g, .1, .06, .05, 0x050505, 0, 1.28, 1.36); bloc(g, .06, .03, .22, 0xff5f7a, 0, 1.08, 1.2);
+    for (const e of [-.14, .14]) { bloc(g, .12, .3, .1, noir, e, 1.64, .75); bloc(g, .07, .07, .03, 0xffd23f, e, 1.38, 1.06); }
+    const queue = new THREE.Group(); queue.position.set(0, 1.05, -.65); g.add(queue); bloc(queue, .14, .14, .7, noir, 0, 0, -.35);
+    const pattes = [[-.2, .48], [.2, .48], [-.2, -.48], [.2, -.48]].map(([px, pz]) => { const l = new THREE.Group(); l.position.set(px, .65, pz); g.add(l); bloc(l, .16, .65, .18, fauve, 0, -.32, 0); bloc(l, .18, .12, .26, noir, 0, -.62, .05); return l; });
+    chiens.push({ g, pos: g.position, pattes, queue, pv: 60, mord: 0, fuite: 0, aboie: 1, ph: 0 }); message("🐕 Chien policier lâché !");
+  }
+  const oter = i => { scene.remove(chiens[i].g); chiens.splice(i, 1); tc = 12; };
+  const blesserChien = (c, n) => { if (c.fuite) return; c.pv -= n; ton("voix", 900, .25, "sawtooth", .2, 350); if (c.pv <= 0) { c.fuite = 4; message("🐕 Le chien s'enfuit"); } };
+  function majChiens(dt) {
+    if (chaleur >= 2 && !dedans && !joueur.voiture && joueur.pos.y < 2 && chiens.length < (chaleur >= 4 ? 2 : 1) && (tc -= dt) <= 0) {
+      tc = 8; const f = voitures.find(v => v.police && !v.vol && !v.epave && dist(v.pos, joueur.pos) < 45); if (f) creerChien(f.pos.x + 2, f.pos.z);
+    }
+    for (let i = chiens.length - 1; i >= 0; i--) {
+      const c = chiens[i], d = dist(c.pos, joueur.pos);
+      if (chaleur < 1 || dedans || d > 55 || (c.fuite && (c.fuite -= dt) <= 0)) { oter(i); continue; }
+      const a = Math.atan2(joueur.pos.x - c.pos.x, joueur.pos.z - c.pos.z) + (c.fuite ? Math.PI : 0), vit = c.fuite ? 14 : joueur.voiture ? (d > 4 ? 9 : 0) : d > 1.3 ? 12.5 : 0;
+      c.pos.x += Math.sin(a) * vit * dt; c.pos.z += Math.cos(a) * vit * dt; collision(c.pos, .5, true); c.g.rotation.y = a;
+      c.ph += dt * vit * 1.4; c.pattes.forEach((l, k) => l.rotation.x = vit ? Math.sin(c.ph + (k === 0 || k === 3 ? 0 : Math.PI)) * .8 : 0); c.queue.rotation.y = Math.sin(temps * 9) * .5;
+      if ((c.aboie -= dt) <= 0 && !c.fuite) { c.aboie = hasard(.8, 1.8); if (d < 30) { ton("voix", 520, .09, "sawtooth", .22, 260); ton("voix", 480, .1, "sawtooth", .2, 220, .14); } }
+      if (cache && !c.fuite && d < 2.2) { quitterCachette(); chaleur = Math.max(chaleur, 2); calme = 0; message("🐕 Le chien t'a flairé !"); }
+      if (!c.fuite && !cache && !joueur.voiture && d < 1.8 && joueur.pos.y < 1.5) { calme = 0; if ((c.mord -= dt) <= 0) { c.mord = 1.1; blesser(6); } }
+    }
+  }
+  const tc0 = toucheBalle; toucheBalle = function (b, ax, az) {
+    if (!b.police) for (const c of chiens) if (!c.fuite && Math.hypot(b.m.position.x - c.pos.x, b.m.position.z - c.pos.z) < 1.4) { blesserChien(c, b.degats); return true; }
+    return tc0(b, ax, az);
+  };
+  const tj = tirJoueur; tirJoueur = function () { const a = CONFIG.armes[arme]; if (a.melee && !joueur.voiture) for (const c of chiens) if (dist(c.pos, joueur.pos) < 2.8) blesserChien(c, a.degats); tj(); };
+  // ---- Effet des pneus crevés et boucle ----
+  const co = conduire; conduire = function (v, dt) {
+    if (v.creve && v.pv >= CONFIG.pvVoiture - .5) v.creve = false;
+    co(v, dt);
+    if (!v.creve || v !== joueur.voiture || !roule(v)) return;
+    const max = CONFIG.vitesseVoiture * .45; if (Math.abs(v.vitesse) > max) v.vitesse -= (v.vitesse - Math.sign(v.vitesse) * max) * Math.min(1, 2 * dt);
+    if (Math.abs(v.vitesse) > 3) { v.angle += Math.sin(temps * 9) * .35 * dt; v.mesh.rotation.z = Math.sin(temps * 22) * .03; if ((tm -= dt) <= 0) { tm = .1; fumee({ x: v.pos.x - Math.sin(v.angle) * 2, y: -1.4, z: v.pos.z - Math.cos(v.angle) * 2 }, 0xffa000, .18); } }
+  };
+  const gc = gererCiel; gererCiel = function (dt) { gc(dt); majBarrage(dt); majChiens(dt); };
+}
+
+// ============ PARTIE 29 : HISTOIRE ET MÉTIERS À PLUSIEURS ============
+{
+  let E = null, canal = null, equipe = true;            // E : mission d'équipe connue
+  const env = p => window.reseau?.canal()?.send({ type: "broadcast", event: "coop", payload: { ...p, n: window.reseau.moi().n } });
+  const nouvelle = v => ({ v, sid: v.sid, k: v.k, faits: new Set(), taps: 0, vu: performance.now() });
+  const rejoindre = () => { if (E) window.coopH.rejoindre(E.v, () => E.k); };
+  function recu(d) {
+    if (!d || typeof d.sid !== "number") return;
+    const nom = String(d.n).slice(0, 16);
+    if (d.t === "inv") {
+      if (mission?.def.sid === d.sid || !d.v || !(Number.isInteger(d.v.i) || Array.isArray(d.v.et))) return;
+      E = nouvelle({ ...d.v, sid: d.sid, gain: Math.max(0, Math.min(10000, d.v.gain | 0)), temps: 300, nom: String(d.v.nom).slice(0, 40) });
+      const rep = () => ouvrir("👥 " + nom + " : " + E.v.nom, [["✔ Rejoindre (" + E.v.gain + " $)", rejoindre], ["✖ Refuser", fermer]]);
+      message("👥 " + nom + " t'invite en mission (menu)"); if (!pause && !mortActive) rep(); return;
+    }
+    if (!E || E.sid !== d.sid) return;
+    E.vu = performance.now();
+    if (d.t === "k") E.k = Math.max(E.k, d.k | 0);
+    else if (d.t === "x") E.faits.add(String(d.id));
+    else if (d.t === "tap" && mission?.def.sid === d.sid) mission.etapes[mission.k]?.tap?.();
+  }
+  setInterval(() => { const c = window.reseau?.canal(); if (!c || c === canal) return; canal = c; c.on("broadcast", { event: "coop" }, ({ payload }) => recu(payload)); }, 500);
+  const lm = lancerMission; lancerMission = function (def) {
+    if (!["hist", "job"].includes(def.cle) || def.sid || !equipe || !window.enLigne()) return lm(def);
+    def.sid = Date.now(); def.seed = def.sid % 100000;
+    const creer = def.creer; def.creer = m => { const a = Math.random; let g = def.seed; Math.random = () => (g = (g * 9301 + 49297) % 233280) / 233280; try { return creer(m); } finally { Math.random = a; } };
+    lm(def); if (!mission) return;
+    const i = window.coopH.infos(def), v = { ...(i.i !== undefined ? { i: i.i } : { job: i.job, et: i.et }), nom: def.nom, seed: def.seed, gain: CONFIG.gainsMissions[def.cle], k: mission.base || 0, sid: def.sid };
+    E = nouvelle(v); env({ t: "inv", sid: def.sid, v }); message("👥 Invitation envoyée à l'équipe");
+  };
+  const gm = gererMission; gererMission = function (dt) {
+    gm(dt);
+    const sid = mission?.def.sid; if (!sid || !E || E.sid !== sid) return;
+    let abs = (mission.base || 0) + mission.k;
+    if (abs > E.k) { E.k = abs; env({ t: "k", sid, k: abs }); }
+    while (mission && (mission.base || 0) + mission.k < E.k) {                       // un coéquipier a validé l'étape
+      for (const o of window.coopH.objs()) if (o.cid && !o.hs && !o.pris) { o.hs = o.pris = true; scene.remove(o.mesh); }
+      if (++mission.k >= mission.etapes.length) { mission.k--; return finMission(true); }
+      mission.etapes[mission.k].debut?.();
+    }
+    for (const o of window.coopH.objs()) {                                           // ennemis abattus et objets ramassés
+      if (!o.cid) continue;
+      const fait = o.gang ? o.hs : o.pris;
+      if (fait && !E.faits.has(o.cid)) { E.faits.add(o.cid); env({ t: "x", sid, id: o.cid }); }
+      else if (!fait && E.faits.has(o.cid)) { if (o.gang) tuerPieton(o); else { o.pris = true; scene.remove(o.mesh); } }
+    }
+  };
+  const cx = contexte; contexte = function () {
+    const c = cx(), sid = mission?.def.sid;
+    if (!sid || !c || c[1] !== window.coopH.act()) return c;
+    return [c[0], () => { c[1](); env({ t: "tap", sid }); }];
+  };
+  const fm = finMission; finMission = function (r) {
+    const m = mission; if (r && m?.def.sid) env({ t: "k", sid: m.def.sid, k: (m.base || 0) + m.etapes.length });
+    fm(r); if (r && m?.def.sid) E = null;
+  };
+  const ou = ouvrir; ouvrir = function (titre, liste, ...r) {
+    if (window.enLigne()) {
+      if (titre.startsWith("💼") || titre.startsWith("📖")) liste = [["👥 Inviter l'équipe : " + (equipe ? "✔" : "✖"), () => { equipe = !equipe; fermer(); message("Missions " + (equipe ? "à plusieurs" : "en solo")); }], ...liste];
+      if (titre.startsWith("Menu ·") && E && !mission && performance.now() - E.vu < 600000) liste = [["👥 Rejoindre : " + E.v.nom, rejoindre, false, "background:#2bb34a"], ...liste];
+    }
+    return ou(titre, liste, ...r);
+  };
 }
 
 Math.random = alea0;
