@@ -141,10 +141,10 @@ const CONFIG = {
     emplacements: 3,
     niveauMax: 10, niveauRef: 3,
     ameliorations: [          // gain = bonus par niveau ; prix multiplié par le niveau visé
-      { cle: "vitesse",  nom: "Vitesse max",  prix: 400, gain: 0.15 },
-      { cle: "accel",    nom: "Accélération", prix: 300, gain: 0.2 },
-      { cle: "mani",     nom: "Maniabilité",  prix: 250, gain: 0.12 },
-      { cle: "blindage", nom: "Blindage",     prix: 500, gain: 0.2 }
+      { cle: "vitesse",  nom: "Vitesse max",  prix: 4000, gain: 0.15 },
+      { cle: "accel",    nom: "Accélération", prix: 3000, gain: 0.2 },
+      { cle: "mani",     nom: "Maniabilité",  prix: 2500, gain: 0.12 },
+      { cle: "blindage", nom: "Blindage",     prix: 5000, gain: 0.2 }
     ]
   },
   armes: [   // prix = achat ; lot / prixLot = recharge de munitions ; portee en unités
@@ -2342,7 +2342,7 @@ for (let k = 0; k < 8; k++) {                                                   
 }
 
 // ============ CONCESSIONNAIRE, REMORQUE ============
-const CONC_PRIX = { voiture: [1500, 2500, 4500], bateau: 2000, remorque: 500, helico: 12000, avion: 8000 };
+const CONC_PRIX = { voiture: [4500, 7500, 13500], bateau: 6000, remorque: 1500, helico: 36000, avion: 24000 };
 const SPAWN = { voiture: { x: CONC.x - 14, z: COTE + 8 }, remorque: { x: CONC.x + 14, z: COTE + 8, a: 0 }, bateau: { x: CONC.x + 16, z: DEB + 8, a: 0 },
   helico: { x: CONC.x - 26, z: COTE + 12, a: 0 }, avion: { x: aero.x + aero.di*4, z: aero.z - 6, a: aero.di*Math.PI/2 } };
 const remorques = [], K = { k: "voiture", t: 0, c: 0xe63946, mods: {} };
@@ -2895,16 +2895,16 @@ function menuCharger() {
 // ---- MEUBLES : magasin (plage sud), remorque spéciale, aménagement des maisons ----
 const MEUB_ZONE = { x: 0, z: -(COTE + 5) }, PRIX_REM = 400, CAP_REM = 8, invMeubles = {}, objMeubles = new Map();
 const FURN = [   // p = pièces [l,h,p,couleur,x,y,z] ; c = couleur du carton sur la remorque
-  { k: "lit", nom: "Lit double", prix: 600, c: 0xd1495b, p: [[3,0.7,4.2,0x8a5a3b,0,0.35,0],[2.8,0.3,3.8,0xffffff,0,0.85,0.1],[3,1.5,0.3,0x6b4426,0,0.9,-2],[2,0.3,0.8,0xd1495b,0,1.15,-1.5]] },
-  { k: "canape", nom: "Canapé", prix: 700, c: 0x2a6f97, p: [[4,0.7,1.6,0x2a6f97,0,0.45,0],[4,1,0.4,0x225a7c,0,1.1,-0.7],[0.4,0.9,1.6,0x225a7c,-1.8,0.65,0],[0.4,0.9,1.6,0x225a7c,1.8,0.65,0]] },
-  { k: "table", nom: "Table", prix: 300, c: 0xa9744f, p: [[3,0.2,1.8,0xa9744f,0,1.1,0],[0.2,1,0.2,0x6b4426,-1.3,0.5,-0.7],[0.2,1,0.2,0x6b4426,1.3,0.5,-0.7],[0.2,1,0.2,0x6b4426,-1.3,0.5,0.7],[0.2,1,0.2,0x6b4426,1.3,0.5,0.7]] },
-  { k: "chaise", nom: "Chaise", prix: 120, c: 0xc98a4b, p: [[1,0.2,1,0xa9744f,0,0.6,0],[1,1,0.15,0xa9744f,0,1.1,-0.45],[0.15,0.6,0.15,0x6b4426,-0.4,0.3,0.4],[0.15,0.6,0.15,0x6b4426,0.4,0.3,0.4]] },
-  { k: "biblio", nom: "Bibliothèque", prix: 250, c: 0x6b4426, p: [[3,3,0.8,0x6b4426,0,1.5,0],[2.6,0.3,0.1,0xd1495b,-0.2,2.2,0.42],[2.6,0.3,0.1,0x1d6fe0,0.2,1.4,0.42],[2.6,0.3,0.1,0xffc300,0,0.6,0.42]] },
-  { k: "tv", nom: "Télévision", prix: 500, c: 0x333945, p: [[3,0.8,1,0x333945,0,0.4,0],[2.6,1.5,0.15,0x111111,0,1.7,0],[2.3,1.2,0.05,0x4dd8ff,0,1.7,0.1]] },
-  { k: "frigo", nom: "Frigo", prix: 400, c: 0xdfe6ea, p: [[1.6,3.2,1.6,0xdfe6ea,0,1.6,0],[1.4,0.1,0.05,0x888d96,0,1.8,0.83]] },
-  { k: "plante", nom: "Plante", prix: 80, c: 0x2f8a46, p: [[0.8,0.8,0.8,0xc1440e,0,0.4,0],[1.4,1.6,1.4,0x2f8a46,0,1.6,0]] },
-  { k: "lampe", nom: "Lampadaire", prix: 90, c: 0xffe9a0, p: [[0.2,2.2,0.2,0x333945,0,1.1,0],[0.9,0.7,0.9,0xffe9a0,0,2.4,0]] },
-  { k: "tapis", nom: "Tapis", prix: 150, c: 0xd4a017, p: [[4,0.05,3,0xd4a017,0,0.03,0],[3.4,0.06,2.4,0xc1440e,0,0.04,0]] }
+  { k: "lit", nom: "Lit double", prix: 1800, c: 0xd1495b, p: [[3,0.7,4.2,0x8a5a3b,0,0.35,0],[2.8,0.3,3.8,0xffffff,0,0.85,0.1],[3,1.5,0.3,0x6b4426,0,0.9,-2],[2,0.3,0.8,0xd1495b,0,1.15,-1.5]] },
+  { k: "canape", nom: "Canapé", prix: 2100, c: 0x2a6f97, p: [[4,0.7,1.6,0x2a6f97,0,0.45,0],[4,1,0.4,0x225a7c,0,1.1,-0.7],[0.4,0.9,1.6,0x225a7c,-1.8,0.65,0],[0.4,0.9,1.6,0x225a7c,1.8,0.65,0]] },
+  { k: "table", nom: "Table", prix: 900, c: 0xa9744f, p: [[3,0.2,1.8,0xa9744f,0,1.1,0],[0.2,1,0.2,0x6b4426,-1.3,0.5,-0.7],[0.2,1,0.2,0x6b4426,1.3,0.5,-0.7],[0.2,1,0.2,0x6b4426,-1.3,0.5,0.7],[0.2,1,0.2,0x6b4426,1.3,0.5,0.7]] },
+  { k: "chaise", nom: "Chaise", prix: 360, c: 0xc98a4b, p: [[1,0.2,1,0xa9744f,0,0.6,0],[1,1,0.15,0xa9744f,0,1.1,-0.45],[0.15,0.6,0.15,0x6b4426,-0.4,0.3,0.4],[0.15,0.6,0.15,0x6b4426,0.4,0.3,0.4]] },
+  { k: "biblio", nom: "Bibliothèque", prix: 750, c: 0x6b4426, p: [[3,3,0.8,0x6b4426,0,1.5,0],[2.6,0.3,0.1,0xd1495b,-0.2,2.2,0.42],[2.6,0.3,0.1,0x1d6fe0,0.2,1.4,0.42],[2.6,0.3,0.1,0xffc300,0,0.6,0.42]] },
+  { k: "tv", nom: "Télévision", prix: 1500, c: 0x333945, p: [[3,0.8,1,0x333945,0,0.4,0],[2.6,1.5,0.15,0x111111,0,1.7,0],[2.3,1.2,0.05,0x4dd8ff,0,1.7,0.1]] },
+  { k: "frigo", nom: "Frigo", prix: 1200, c: 0xdfe6ea, p: [[1.6,3.2,1.6,0xdfe6ea,0,1.6,0],[1.4,0.1,0.05,0x888d96,0,1.8,0.83]] },
+  { k: "plante", nom: "Plante", prix: 240, c: 0x2f8a46, p: [[0.8,0.8,0.8,0xc1440e,0,0.4,0],[1.4,1.6,1.4,0x2f8a46,0,1.6,0]] },
+  { k: "lampe", nom: "Lampadaire", prix: 270, c: 0xffe9a0, p: [[0.2,2.2,0.2,0x333945,0,1.1,0],[0.9,0.7,0.9,0xffe9a0,0,2.4,0]] },
+  { k: "tapis", nom: "Tapis", prix: 450, c: 0xd4a017, p: [[4,0.05,3,0xd4a017,0,0.03,0],[3.4,0.06,2.4,0xc1440e,0,0.04,0]] }
 ];
 maisons.forEach(m => m.meubles = []);
 DEST.push(["Meubles", MEUB_ZONE]);
@@ -3058,10 +3058,10 @@ function menuMeubles() {
 
 // ---- Pêche ----
 const POISSONS = [   // prix au kg, p = poids min/max, r = rareté, f = force
-  { k: "sardine", nom: "Sardine", prix: 40, p: [0.1, 0.3], r: 40, f: 0.5 }, { k: "maquereau", nom: "Maquereau", prix: 30, p: [0.4, 1.2], r: 28, f: 0.8 },
-  { k: "dorade", nom: "Dorade", prix: 28, p: [1, 3.5], r: 16, f: 1 }, { k: "thon", nom: "Thon", prix: 15, p: [10, 60], r: 8, f: 1.6 },
-  { k: "espadon", nom: "Espadon", prix: 14, p: [40, 120], r: 3, f: 2 }, { k: "requin", nom: "Requin", prix: 14, p: [80, 250], r: 1, f: 2.5 }];
-const CANNES = [{ nom: "Canne simple", prix: 0 }, { nom: "Canne carbone", prix: 1500 }, { nom: "Canne pro", prix: 5000 }];
+  { k: "sardine", nom: "Sardine", prix: 20, p: [0.1, 0.3], r: 40, f: 0.5 }, { k: "maquereau", nom: "Maquereau", prix: 30, p: [0.4, 1.2], r: 28, f: 0.8 },
+  { k: "dorade", nom: "Dorade", prix: 14, p: [1, 3.5], r: 16, f: 1 }, { k: "thon", nom: "Thon", prix: 15, p: [10, 60], r: 8, f: 1.6 },
+  { k: "espadon", nom: "Espadon", prix: 7, p: [40, 120], r: 3, f: 2 }, { k: "requin", nom: "Requin", prix: 14, p: [80, 250], r: 1, f: 2.5 }];
+const CANNES = [{ nom: "Canne simple", prix: 0 }, { nom: "Canne carbone", prix: 5000 }, { nom: "Canne pro", prix: 30000 }];
 const valeurPoissons = () => POISSONS.reduce((s, f) => s + Math.round((PCH.stock[f.k]?.kg || 0)*f.prix), 0);
 function lancerPeche() {
   const v = joueur.voiture;
@@ -3917,10 +3917,23 @@ majFeux();
     A("garage", "Collectionneur", "3 voitures au garage", 3, () => parking.filter(Boolean).length, 700),
     A("niv5", "Habitué", "Atteindre le niveau 5", 5, () => lvl, 1000), A("niv10", "Légende", "Atteindre le niveau 10", 10, () => lvl, 3000)
   ];
-  function gainXP(n) {
-    xp += n; const L = niveauDe(xp);
-    while (lvl < L) { lvl++; argent += 200 * lvl; message("⭐ Niveau " + lvl + " ! +" + 200 * lvl + " $"); }
+  let xpIgnore = 0;
+
+// Argent reçu sans donner d'XP
+window.argentSansXP = function(n) {
+  argent += n;
+  if (n > 0) xpIgnore += n;
+};
+
+function gainXP(n) {
+  xp += n;
+  const L = niveauDe(xp);
+
+  while (lvl < L) {
+    lvl++;
+    message("⭐ Niveau " + lvl + " atteint !");
   }
+}
   function verifier() {
     for (const a of SUCCES) if (!ach.has(a.k) && a.v() >= a.max) { ach.add(a.k); argent += a.r; message("🏆 " + a.nom + " : +" + a.r + " $"); }
   }
@@ -3942,7 +3955,22 @@ majFeux();
     gc(dt);
     const v = joueur.voiture, p = joueur.pos;
     if (prev === null) prev = argent;
-    if (argent !== prev) { const d = argent - prev; prev = argent; if (d > 0) { S.gagne += d; gainXP(d / 10); } }
+    if (argent !== prev) {
+  const d = argent - prev;
+  prev = argent;
+
+  if (d > 0) {
+    const ignore = Math.min(d, xpIgnore);
+    xpIgnore -= ignore;
+
+    const gainEligible = d - ignore;
+
+    if (gainEligible > 0) {
+      S.gagne += gainEligible;
+      gainXP(gainEligible / 10);
+    }
+  }
+}
     if (px !== null && !dedans) {
       const d = Math.hypot(p.x - px, p.z - pz);
       if (d < 10) { if (!v) S.pied += d; else if (v.vol) S.air += dt; else if (v.bateau) S.mer += d; else S.voiture += d; }
@@ -4001,22 +4029,22 @@ CONFIG.gainsMissions.ambulance = 650;
   const vehCible = () => { const j = joueur.voiture; if (j) return !j.vol && !j.bateau ? j : null;
     return voitures.find(w => !w.ia && !w.vol && !w.bateau && !w.epave && !w.pnj && !w.rem && dist(w.pos, joueur.pos) < 6) || null; };
   const ITEMS = [
-    { k: "sandwich", nom: "🥪 Sandwich", prix: 15, desc: "+25 PV", use: () => soin(25) },
-    { k: "boisson", nom: "🥤 Boisson énergisante", prix: 30, desc: "endurance max, vitesse +30 % (30 s)", use: () => { endurance = CONFIG.endurance; epuise = false; boost = 30; return true; } },
-    { k: "appats", nom: "🪱 Appâts ×10", prix: 90, desc: "+10 appâts de pêche", use: () => { PCH.appats += 10; return true; } },
-    { k: "pansement", nom: "🩹 Pansement", prix: 25, desc: "+20 PV", use: () => soin(20) },
-    { k: "trousse", nom: "🧰 Trousse de soins", prix: 70, desc: "+60 PV", use: () => soin(60) },
-    { k: "complete", nom: "💊 Soins complets", prix: 140, desc: "PV au maximum", use: () => soin(999) },
-    { k: "bidon", nom: "⛽ Bidon d'essence", prix: 60, desc: "+50 essence (véhicule proche)", use: () => {
+    { k: "sandwich", nom: "🥪 Sandwich", prix: 45, desc: "+25 PV", use: () => soin(25) },
+    { k: "boisson", nom: "🥤 Boisson énergisante", prix: 90, desc: "endurance max, vitesse +30 % (30 s)", use: () => { endurance = CONFIG.endurance; epuise = false; boost = 30; return true; } },
+    { k: "appats", nom: "🪱 Appâts ×10", prix: 270, desc: "+10 appâts de pêche", use: () => { PCH.appats += 10; return true; } },
+    { k: "pansement", nom: "🩹 Pansement", prix: 75, desc: "+20 PV", use: () => soin(20) },
+    { k: "trousse", nom: "🧰 Trousse de soins", prix: 210, desc: "+60 PV", use: () => soin(60) },
+    { k: "complete", nom: "💊 Soins complets", prix: 420, desc: "PV au maximum", use: () => soin(999) },
+    { k: "bidon", nom: "⛽ Bidon d'essence", prix: 180, desc: "+50 essence (véhicule proche)", use: () => {
       const v = vehCible(); if (!v) { message("Monte dans un véhicule ou approche-toi"); return false; }
       const R = CONFIG.essence?.reservoir ?? 100; if ((v.fuel ?? R) >= R - 1) { message("Réservoir déjà plein"); return false; }
       v.fuel = Math.min(R, (v.fuel ?? R) + 50); return true; } },
-    { k: "repar", nom: "🔧 Kit de réparation", prix: 120, desc: "+80 PV véhicule (véhicule proche)", use: () => {
+    { k: "repar", nom: "🔧 Kit de réparation", prix: 360, desc: "+80 PV véhicule (véhicule proche)", use: () => {
       const v = vehCible(); if (!v) { message("Monte dans un véhicule ou approche-toi"); return false; }
       if (v.pv >= CONFIG.pvVoiture - 1) { message("Véhicule intact"); return false; }
       v.pv = Math.min(CONFIG.pvVoiture, v.pv + 80); peindre(v);
       if (v.pv / CONFIG.pvVoiture >= 0.65) { v.corps.rotation.y = 0; v.mesh.children[1].rotation.z = 0; } return true; } },
-    { k: "gilet", nom: "🦺 Gilet pare-balles", prix: 250, desc: "absorbe 70 % des dégâts (100 pts)", use: () => { if (gilet >= 100) { message("Gilet déjà neuf"); return false; } gilet = 100; return true; } }
+    { k: "gilet", nom: "🦺 Gilet pare-balles", prix: 750, desc: "absorbe 70 % des dégâts (100 pts)", use: () => { if (gilet >= 100) { message("Gilet déjà neuf"); return false; } gilet = 100; return true; } }
   ];
   const item = k => ITEMS.find(i => i.k === k);
   window.OBJ = OBJ; window.ITEMS = ITEMS.map(i => i.k); window.ITEMS_L = ITEMS;
@@ -5439,7 +5467,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     && (!tr.moi.v || (parking[tr.moi.i] === tr.moi.ref && !tr.moi.ref.sortie)) && tr.lui.o.every(k => window.place(k)) && (!tr.lui.v || slot() >= 0 || !!tr.moi.v);
   function fermerT(dire) { if (!tr) return; if (dire) envoi(tr.avec, "stop"); clearInterval(tr.h); tr = null; fen.style.display = "none"; }
   function appliquerTroc() {
-    const { moi, lui } = tr; argent += lui.m - moi.m; moi.o.forEach(k => window.OBJ[k]--); lui.o.forEach(k => window.OBJ[k] = (window.OBJ[k] || 0) + 1);
+    const { moi, lui } = tr; window.argentSansXP(lui.m - moi.m); moi.o.forEach(k => window.OBJ[k]--); lui.o.forEach(k => window.OBJ[k] = (window.OBJ[k] || 0) + 1);
     if (moi.v) parking[moi.i] = null; if (lui.v) parking[slot()] = lui.v;
     fermerT(false); hud(); sauver(); message("💱 Échange terminé : reçu " + nomLot(lui));
   }
@@ -5515,7 +5543,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   // banque : l'argent au coffre n'est pas touché par l'amende
   function menuBanque() {
     const op = (t, max, f) => [t, async () => { const n = Math.min(max, Math.max(0, Math.trunc(+prompt("Montant (max " + max + " $)", max) || 0))); if (n) { f(n); hud(); sauver(); } menuBanque(); }, max <= 0];
-    ouvrir("🏦 Banque · coffre : " + coffre + " $", [op("⬇ Déposer", argent, n => { argent -= n; coffre += n; }), op("⬆ Retirer", coffre, n => { coffre -= n; argent += n; }), ["🔫 Braquer la banque", () => { fermer(); braquer(); }]]);
+    ouvrir("🏦 Banque · coffre : " + coffre + " $", [op("⬇ Déposer", argent, n => { argent -= n; coffre += n; }), op("⬆ Retirer", coffre, n => { coffre -= n; window.argentSansXP(n); }), ["🔫 Braquer la banque", () => { fermer(); braquer(); }]]);
   }
   const cx = contexte; contexte = function () { const c = cx(); return c && c[0] === "BRAQUER" ? ["BANQUE", menuBanque] : c; };
   // stats de base des 3 modèles classiques + 5 modèles exclusifs
