@@ -6882,7 +6882,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     "🔫 Armes et banque": ["Armurerie pour acheter armes et munitions.", "Braquage : arme chargée, évite les lasers, perce le coffre, prends les sacs, rapporte-les à la planque."],
     "🎣 Pêche": ["En bateau au large : PÊCHER, FERRER quand ça mord, tape pour remonter. Vente au port."],
     "🏠 Maisons et objets": ["Achète une maison sur sa case rose : dormir soigne, le PC sauvegarde, meubles au magasin.", "Commerces et centre commercial : objets dans le Sac. Hôpital pour te soigner."],
-    "🎡 Loisirs": ["Plongée : rejoins la bouée 🤿 en bateau. MONTER/DESCENDRE, surveille l'oxygène, ramasse les trésors des épaves. Le sous-marin protège des requins.", "Fête foraine dès 19 h, métro et bus pour voyager, animaux à caresser, étoiles secrètes."],
+    "🎡 Loisirs": ["Emotes : bouton 😀 (ou G). Mode photo : Menu → Photo (ou V), glisse pour tourner, puis Capturer.", "Plongée : rejoins la bouée 🤿 en bateau. MONTER/DESCENDRE, surveille l'oxygène, ramasse les trésors des épaves. Le sous-marin protège des requins.", "Fête foraine dès 19 h, métro et bus pour voyager, animaux à caresser, étoiles secrètes."],
     "🌐 Multijoueur": ["Missions à plusieurs : en ligne, lance une mission : tu es téléporté au départ et les joueurs de la partie reçoivent une invitation à droite (mission d'histoire débloquée requise). Entrée (ou croix haut à la manette) accepte. Ennemis, objets et sabotages sont communs, et chacun touche la récompense.", "Menu → En ligne : serveur ou partie entre amis.", "Amis : statut, invitation, dernière connexion, messages.", "Serveur → Joueurs : expulser, bannir, historique (selon tes droits).", "Activités : course avec mise et fourgon blindé à percer."]
   };
   const ui = document.createElement("div"); ui.style.cssText = "position:fixed;inset:0;z-index:30;display:none;flex-direction:column;align-items:center;gap:8px;overflow:auto;padding:16px;background:#0b1526f5";
@@ -7700,7 +7700,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     }
     p.y = D.y; joueur.vy = 0;
     if (D.sm) { D.sm.position.set(p.x, D.y, p.z); D.sm.rotation.y = mesh.rotation.y; D.sm.helice.rotation.z += dt * 12; }
-    else { mesh.rotation.x = .9; mesh.u.jambes.forEach((j, i) => j.rotation.x = Math.sin(temps * 8 + i * 3.14) * .6); }
+    
     D.objets.forEach(o => o.m.rotation.y += dt * .6);
     camera.position.set(p.x - Math.sin(camYaw) * 11, D.y + 3 + camPitch * 5, p.z - Math.cos(camYaw) * 11); camera.lookAt(p.x, D.y + 1, p.z);
     jg.textContent = "🫧 " + Math.ceil(D.air) + " s · 💰 " + D.butin + " $ · ↕ " + Math.round(HAUT - D.y) + " m";
@@ -7709,6 +7709,87 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   const ar = arreter; arreter = function (m) { if (D) { D = null; jg.textContent = ""; } ar(m); };
   const dn = donnees; donnees = () => ({ ...dn(), mer: { sub, total }, ...(D ? { joueur: { x: D.ret.p.x, y: 0, z: D.ret.p.z, yaw: camYaw, v: -1 } } : {}) });
   const ap = appliquer; appliquer = function (d) { if (D) sortirEau(); ap(d); sub = !!d.mer?.sub; total = d.mer?.total || 0; };
+}
+
+// ============ PARTIE 35 : NAGE ANIMÉE, EMOTES, MODE PHOTO ============
+{
+  const posés = new Set(), EM = {}, autres = new Set();
+  function caler(g, y, z) {                             // déplace le corps sans toucher à la position réelle
+    for (const c of g.children) { const b = c.userData.base ||= c.position.clone(); c.position.set(b.x, b.y + y, b.z + z); }
+    posés.add(g);
+  }
+  function liberer2(g) { if (!posés.delete(g)) return; caler(g, 0, 0); posés.delete(g); g.rotation.x = 0; g.u.bras.forEach(b => b.rotation.z = 0); }
+  function nager(g, t, v, prof, vy) {                   // v : vitesse horizontale ; prof : sous l'eau
+    const u = g.u, [bg, bd] = u.bras, [jg, jd] = u.jambes; g.rotation.order = "YXZ";
+    if (v > 1 || Math.abs(vy) > 1) {                    // crawl
+      g.rotation.x = 1.45 - Math.max(-.9, Math.min(.9, vy * .14)); caler(g, -1.3, prof ? 0 : -.75);
+      bg.rotation.x = -(t * 5.5) % 6.283; bd.rotation.x = -(t * 5.5 + 3.1416) % 6.283; bg.rotation.z = -.25; bd.rotation.z = .25;
+      jg.rotation.x = Math.sin(t * 11) * .45; jd.rotation.x = -jg.rotation.x;
+    } else {                                            // sur place : battements lents
+      g.rotation.x = .2; caler(g, prof ? -1 : -1.15, 0);
+      bg.rotation.set(Math.sin(t * 3) * .5, 0, -1.2 - Math.sin(t * 3) * .3); bd.rotation.set(Math.sin(t * 3) * .5, 0, 1.2 + Math.sin(t * 3) * .3);
+      jg.rotation.x = Math.sin(t * 4) * .6; jd.rotation.x = -jg.rotation.x;
+    }
+    u.arme.visible = false;
+  }
+  const NOMS = ["👋 Saluer", "💃 Danser", "👏 Applaudir", "🪑 S'asseoir", "💪 Pompes", "👉 Montrer", "🏆 Victoire"];
+  function emoter(g, e, t) {
+    const u = g.u, [bg, bd] = u.bras, [jg, jd] = u.jambes, s = Math.sin(t * 8); g.rotation.order = "YXZ"; g.rotation.x = 0; let y = 0;
+    if (e === 1) bd.rotation.set(0, 0, 2.6 + s * .35);
+    if (e === 2) { bg.rotation.set(Math.sin(t * 6), 0, -1.6 - Math.sin(t * 6) * .9); bd.rotation.set(-Math.sin(t * 6), 0, 1.6 - Math.sin(t * 6) * .9); jg.rotation.x = Math.max(0, Math.sin(t * 6)) * .6; jd.rotation.x = Math.max(0, -Math.sin(t * 6)) * .6; y = Math.abs(Math.sin(t * 6)) * .22; }
+    if (e === 3) { bg.rotation.set(-1.4, 0, .25 + Math.sin(t * 16) * .3); bd.rotation.set(-1.4, 0, -.25 - Math.sin(t * 16) * .3); }
+    if (e === 4) { jg.rotation.x = jd.rotation.x = -1.55; bg.rotation.set(-.5, 0, 0); bd.rotation.set(-.5, 0, 0); y = -.75; }
+    if (e === 5) { g.rotation.x = 1.42 + Math.sin(t * 5) * .1; bg.rotation.set(-1.45, 0, 0); bd.rotation.set(-1.45, 0, 0); jg.rotation.x = jd.rotation.x = .1; }
+    if (e === 6) bg.rotation.set(-1.57, 0, 0);
+    if (e === 7) { bg.rotation.set(0, 0, -2.7); bd.rotation.set(0, 0, 2.7); y = Math.abs(Math.sin(t * 7)) * .5; }
+    caler(g, y, 0);
+  }
+  // ---- Emotes, visibles par les autres ----
+  let moiE = null;
+  const faire = e => { fermer(); if (joueur.voiture) return message("Descends d'abord"); moiE = { e, fin: performance.now() + 9000 }; window.reseau?.canal()?.send({ type: "broadcast", event: "emote", payload: { de: window.reseau.moi().de, e } }); };
+  const menuE = () => { if (!pause) ouvrir("😀 Emotes", NOMS.map((n, i) => [n, () => faire(i + 1)])); };
+  let canal = null;
+  setInterval(() => { const c = window.reseau?.canal(); if (!c || c === canal) return; canal = c; c.on("broadcast", { event: "emote" }, ({ payload: d }) => { if (d && d.e >= 1 && d.e <= 7) EM[d.de] = { e: d.e | 0, fin: performance.now() + 9000 }; }); }, 500);
+  const mo = window.objets.montrer; window.objets.montrer = (q, d) => { mo(q, d); q.h.userData.qui = d.id; autres.add(q.h); };
+  // ---- Mode photo ----
+  let ph = null;
+  const ui = document.createElement("div"); ui.style.cssText = "position:fixed;left:0;right:0;bottom:8px;z-index:8;display:none;gap:6px;justify-content:center;flex-wrap:wrap"; document.body.append(ui);
+  const FILTRES = [["Normal", ""], ["N&B", "grayscale(1)"], ["Sépia", "sepia(.9)"], ["Vif", "saturate(1.8) contrast(1.1)"], ["Froid", "hue-rotate(20deg) brightness(1.05)"]];
+  function photo() {
+    if (ph) return; fermer(); pause = true;
+    ph = { yaw: camYaw + 3.14, pit: .25, d: 8, f: 0, caches: [...document.body.children].filter(e => e !== renderer.domElement && e !== ui && e.tagName !== "SCRIPT").map(e => [e, e.style.visibility]) };
+    ph.caches.forEach(([e]) => e.style.visibility = "hidden"); ui.textContent = ""; ui.style.display = "flex";
+    const b = (t, f) => { const x = document.createElement("button"); x.className = "mini"; x.style.cssText = "position:static;font-size:15px"; x.textContent = t; x.onclick = f; ui.append(x); return x; };
+    b("− Zoom", () => ph.d = Math.min(30, ph.d + 2)); b("+ Zoom", () => ph.d = Math.max(3, ph.d - 2));
+    const fi = b("Filtre : Normal", () => { ph.f = (ph.f + 1) % FILTRES.length; fi.textContent = "Filtre : " + FILTRES[ph.f][0]; renderer.domElement.style.filter = FILTRES[ph.f][1]; });
+    b("📸 Capturer", () => { renderer.render(scene, camera); const c = document.createElement("canvas"), src = renderer.domElement; c.width = src.width; c.height = src.height; const g = c.getContext("2d"); g.filter = FILTRES[ph.f][1] || "none"; g.drawImage(src, 0, 0);
+      const a = document.createElement("a"); a.href = c.toDataURL("image/png"); a.download = "minicity-" + Date.now() + ".png"; document.body.append(a); a.click(); a.remove(); ton("interface", 1400, .08); });
+    b("✖ Quitter", quitter);
+  }
+  function quitter() { if (!ph) return; ph.caches.forEach(([e, v]) => e.style.visibility = v); ui.style.display = "none"; renderer.domElement.style.filter = ""; ph = null; pause = false; }
+  renderer.domElement.addEventListener("pointermove", e => { if (ph && e.buttons) { ph.yaw -= e.movementX * .007; ph.pit = Math.max(-.05, Math.min(1.3, ph.pit + e.movementY * .005)); } });
+  addEventListener("keydown", e => { if (!lancement || e.repeat || e.target.tagName === "INPUT") return; if (ph) { if (e.code === "Escape" || e.code === "KeyV") quitter(); return; } if (pause || mortActive) return; if (e.code === "KeyG") menuE(); if (e.code === "KeyV") photo(); });
+  const bt = document.createElement("button"); bt.className = "mini"; bt.textContent = "😀"; bt.style.cssText = "right:calc(min(140px,28vh) + 70px);font-size:18px"; bt.onclick = menuE; document.body.append(bt);
+  const ou = ouvrir; ouvrir = function (titre, liste, ...r) { return ou(titre, titre.startsWith("Menu ·") ? [...liste, ["😀 Emotes", () => { fermer(); menuE(); }], ["📸 Photo", photo]] : liste, ...r); };
+  // ---- Application à chaque image ----
+  let avX = 0, avY = 0, avZ = 0, t0 = 0, goutte = 0; const avant = new WeakMap();
+  const cs = cameraSuivi; cameraSuivi = function (dt) {
+    cs(dt);
+    const now = performance.now(), t = now / 1000, d = Math.max(.001, (now - t0) / 1000); t0 = now;
+    const p = joueur.pos, v = Math.hypot(p.x - avX, p.z - avZ) / d, vy = (p.y - avY) / d; avX = p.x; avY = p.y; avZ = p.z;
+    const plonge = !!dedans?.plongee, eau = !joueur.voiture && !dedans && p.y < -.35 && enEau(p.x, p.z);
+    if (moiE && (now > moiE.fin || joueur.voiture || entree.x || entree.y || entree.saut)) moiE = null;
+    if (mesh.visible && (eau || plonge)) { if (!pause) nager(mesh, t, v, plonge, plonge ? vy : 0);
+      if (eau && v > 2 && (goutte -= dt) <= 0) { goutte = .18; fumee({ x: p.x + hasard(-.5, .5), y: -1.6, z: p.z + hasard(-.5, .5) }, 0xffffff, .22); if (libre("splash", .5)) souffle("pas", .2, .18, 1400, "bandpass", 0, 500); } }
+    else if (moiE) emoter(mesh, moiE.e, t); else liberer2(mesh);
+    for (const g of autres) {
+      if (!g.parent) { autres.delete(g); posés.delete(g); continue; }
+      const a = avant.get(g) || g.position.clone(), vg = Math.hypot(g.position.x - a.x, g.position.z - a.z) / d; avant.set(g, g.position.clone());
+      const m = EM[g.userData.qui], mer = plonge || (g.position.y < -.35 && enEau(g.position.x, g.position.z));
+      if (g.visible && mer) nager(g, t, vg, plonge, 0); else if (m && now < m.fin && vg < 1) emoter(g, m.e, t); else liberer2(g);
+    }
+    if (ph) { const c = Math.cos(ph.pit) * ph.d; camera.position.set(p.x + Math.sin(ph.yaw) * c, p.y + 1.6 + Math.sin(ph.pit) * ph.d, p.z + Math.cos(ph.yaw) * c); camera.lookAt(p.x, p.y + 1.4, p.z); el("vise").style.display = "none"; }
+  };
 }
 
 Math.random = alea0;
