@@ -626,10 +626,10 @@ function ejecter(v) {                                  // le motard est projeté
 const DIRS = [[0,1],[1,0],[0,-1],[-1,0]];
 const voie = (i, j, d) => ({ x: rue(i) - DIRS[d][1]*3, z: rue(j) + DIRS[d][0]*3 });
 const valide = (i, j) => i >= 0 && j >= 0 && i <= N && j <= N;
-const ferme = (i, j, n) => AEROS.some(a => i === Math.max(a.blocs[0], a.blocs[1]) && !DIRS[n][0] && Math.min(j, j + DIRS[n][1]) === a.j);
+const ferme = (i, j, n) => (i + DIRS[n][0] === 1 && j + DIRS[n][1] === 1) || AEROS.some(a => i === Math.max(a.blocs[0], a.blocs[1]) && !DIRS[n][0] && Math.min(j, j + DIRS[n][1]) === a.j);
 function placer(v) {
   do { v.i = Math.random()*(N+1) | 0; v.j = Math.random()*(N+1) | 0; v.dir = Math.random()*4 | 0; }
-  while (!valide(v.i - DIRS[v.dir][0], v.j - DIRS[v.dir][1]));
+  while (!valide(v.i - DIRS[v.dir][0], v.j - DIRS[v.dir][1]) || (v.i === 1 && v.j === 1) || (v.i - DIRS[v.dir][0] === 1 && v.j - DIRS[v.dir][1] === 1));
   const p = voie(v.i, v.j, v.dir);
   v.pos.set(p.x - DIRS[v.dir][0]*P/2, 0, p.z - DIRS[v.dir][1]*P/2);
   v.angle = v.mesh.rotation.y = Math.atan2(DIRS[v.dir][0], DIRS[v.dir][1]);
@@ -645,7 +645,7 @@ for (let k = 0; k < CONFIG.policePatrouille; k++) {      // patrouilles de polic
 for (let k = 0; k < CONFIG.motardsPatrouille; k++) { const v = creerMoto(); placer(v); voitures.push(v); }
 const pietons = [];
 function placerPieton(p) {
-  p.bx = rue(Math.random()*N | 0) + P/2; p.bz = rue(Math.random()*N | 0) + P/2;
+  do { p.bx = rue(Math.random()*N | 0) + P/2; p.bz = rue(Math.random()*N | 0) + P/2; } while (p.bx < rue(2) && p.bz < rue(2));
   p.coin = Math.random()*4 | 0; p.sens = choix([1, 3]); p.pv = 60; p.peur = 0; p.mort = 0;
   const c = coin(p); p.pos.set(c.x, 0, c.z); p.mesh.rotation.x = 0;
 }
@@ -1254,7 +1254,7 @@ function gererGPS() {
   if (!mission) { const t = gps ? "📍 GPS | " + Math.round(dist(joueur.pos, gps)) + " m" : ""; if (el("objectif").textContent !== t) el("objectif").textContent = t; }
 }
 function pointRue(depuis = joueur.pos) {
-  let p; do p = { x: rue(Math.random()*(N+1) | 0), z: rue(Math.random()*(N+1) | 0) }; while (dist(p, depuis) < 80);
+  let p; do p = { x: rue(Math.random()*(N+1) | 0), z: rue(Math.random()*(N+1) | 0) }; while (dist(p, depuis) < 80 || (p.x === rue(1) && p.z === rue(1)));
   return p;
 }
 const atteint = (p, r = 6) => dist(joueur.pos, p) < r;
@@ -4542,7 +4542,7 @@ Object.assign(CONFIG.gainsMissions, { animal: 450, footing: 400, cachee: 2000 })
     const a = { id: idA++, type, mesh: g, pos: g.position, tail, heart, bx: 0, bz: 0, coin: 0, sens: 1, pause: 0, fuite: 0, suit: false, perdu: false, coeur: 0 };
     animaux.push(a); return a;
   }
-  function placerA(a) { a.bx = rue(Math.random() * N | 0) + P / 2; a.bz = rue(Math.random() * N | 0) + P / 2; a.coin = Math.random() * 4 | 0; a.sens = choix([1, 3]); const c = ac(a); a.pos.set(c.x, 0, c.z); }
+  function placerA(a) { a.bx = rue(Math.random() * N | 0) + P / 2; a.bz = rue(Math.random() * N | 0) + P / 2; if (a.bx < rue(2) && a.bz < rue(2)) a.bx += P * 3; a.coin = Math.random() * 4 | 0; a.sens = choix([1, 3]); const c = ac(a); a.pos.set(c.x, 0, c.z); }
   for (let k = 0; k < NA; k++) placerA(creerAnimal(k % 3 ? "chien" : "chat"));
   function majAnimaux(dt) {
     const R2 = CONFIG.distanceAffichage ** 2, v = joueur.voiture;
@@ -5321,6 +5321,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     if (srvId && titre === "💻 Ordinateur") liste = [["💾 Sauvegarder ma progression", () => { sauver(); fermer(); }]];
     return ouM(titre, liste, ...r);
   };
+  window.ecranTitre = () => { if (salon || srvId) retour(); else { sauver(); location.reload(); } };
   const titreLigne = document.createElement("button"); titreLigne.id = "importer2"; titreLigne.textContent = "🌐 JOUER EN LIGNE";
   titreLigne.style.cssText = "font-size:22px;font-weight:900;padding:12px 40px;border:0;border-radius:40px;background:#2bb34a;color:#fff";
   titreLigne.onclick = () => { el("start").style.display = "none"; lancement = true; menu(); };
@@ -5904,7 +5905,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     if (mortActive || fondu) return;
     mp0();
     const B = boutons("button"), c = (mot, txt) => copie(B.find(b => b.textContent.includes(mot)), txt);
-    const reglages = () => ouvrir("⚙ Réglages", grille([c("Sauvegarde"), c("Sons"), c("Affichage"), c("Admin"), c("Écran titre")].filter(Boolean)), false, menuPrincipal);
+    const reglages = () => ouvrir("⚙ Réglages", grille([c("Sauvegarde"), c("Sons"), c("Affichage"), c("Admin")].filter(Boolean)), false, menuPrincipal);
     ouvrir("Menu · " + argent + " $", grille([c("Jouer en ligne", "🌐 En ligne"), mini("AMIS", "🤝 Amis"), c("Missions"), c("Carte", "🗺 Carte"),
       mini("SAC", "🎒 Sac"), c("Armes"), c("PROGRÈS", "📈 Progrès"), c("🌟", "🌟 Défis"), c("Abandonner"), c("Retirer le GPS"), ["⚙ Réglages", reglages]].filter(Boolean)));
   };
@@ -6881,7 +6882,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     "🔫 Armes et banque": ["Armurerie pour acheter armes et munitions.", "Braquage : arme chargée, évite les lasers, perce le coffre, prends les sacs, rapporte-les à la planque."],
     "🎣 Pêche": ["En bateau au large : PÊCHER, FERRER quand ça mord, tape pour remonter. Vente au port."],
     "🏠 Maisons et objets": ["Achète une maison sur sa case rose : dormir soigne, le PC sauvegarde, meubles au magasin.", "Commerces et centre commercial : objets dans le Sac. Hôpital pour te soigner."],
-    "🎡 Loisirs": ["Fête foraine dès 19 h, métro et bus pour voyager, animaux à caresser, étoiles secrètes."],
+    "🎡 Loisirs": ["Plongée : rejoins la bouée 🤿 en bateau. MONTER/DESCENDRE, surveille l'oxygène, ramasse les trésors des épaves. Le sous-marin protège des requins.", "Fête foraine dès 19 h, métro et bus pour voyager, animaux à caresser, étoiles secrètes."],
     "🌐 Multijoueur": ["Missions à plusieurs : en ligne, lance une mission : tu es téléporté au départ et les joueurs de la partie reçoivent une invitation à droite (mission d'histoire débloquée requise). Entrée (ou croix haut à la manette) accepte. Ennemis, objets et sabotages sont communs, et chacun touche la récompense.", "Menu → En ligne : serveur ou partie entre amis.", "Amis : statut, invitation, dernière connexion, messages.", "Serveur → Joueurs : expulser, bannir, historique (selon tes droits).", "Activités : course avec mise et fourgon blindé à percer."]
   };
   const ui = document.createElement("div"); ui.style.cssText = "position:fixed;inset:0;z-index:30;display:none;flex-direction:column;align-items:center;gap:8px;overflow:auto;padding:16px;background:#0b1526f5";
@@ -7558,6 +7559,156 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   };
   const dn = donnees; donnees = () => ({ ...dn(), records: REC });
   const ap = appliquer; appliquer = function (d) { finir(); ap(d); REC = { ...d.records }; };
+}
+
+// ============ PARTIE 33 : ÉCRAN TITRE, BASE CLÔTURÉE ET SOLDATS ============
+{
+  const ou = ouvrir; ouvrir = function (titre, ...r) {
+    ou(titre, ...r); if (!titre.startsWith("Menu ·")) return;
+    const b = document.createElement("button"); b.textContent = "🏠 Écran titre"; b.style.cssText = "background:#8c2f39;flex:none;min-width:min(440px,88vw)"; b.onclick = () => window.ecranTitre(); el("pan").append(b);
+  };
+  const B = { x: rue(1), z: rue(1) }, L = 38;
+  const bt = (l, h, p, c, x, y, z) => boite(scene, l, h, p, c, B.x + x, y, B.z + z);
+  for (const y of [.7, 1.5, 2.1]) { for (const e of [-L, L]) bt(.15, .15, L * 2, 0x8d99ae, e, y, 0); bt(L * 2, .15, .15, 0x8d99ae, 0, y, -L); for (const e of [-1, 1]) bt(L - 6, .15, .15, 0x8d99ae, e * (L + 6) / 2, y, L); }
+  for (let t = -4; t <= 4; t += 2) for (const [x, z] of [[t, -L], [-L, t], [L, t]]) bt(.4, 2.3, .4, 0x2b2d42, x, 1.1, z);
+  for (const e of [-6.5, 6.5]) bt(1, 2.6, 1, 0xffc300, e, 1.3, L);
+  bt(3, 2.8, 3, 0x4b5320, 9.5, 1.4, L + .5); enseigne("⛔ ZONE MILITAIRE", B.x, B.z + L, 5);
+  const bras = new THREE.Group(); bras.position.set(B.x - 6, 1.3, B.z + L); scene.add(bras);
+  for (let k = 0; k < 8; k++) boite(bras, 1.5, .25, .25, k % 2 ? 0xf4f4f4 : 0xd62839, .75 + k * 1.5, 0, 0);
+  let ouvert = 0;
+  const cl = collision; collision = function (pos, r, ped) {
+    const t = cl(pos, r, ped), dx = pos.x - B.x, dz = pos.z - B.z, m = Math.max(Math.abs(dx), Math.abs(dz)), e = r + .5;
+    if (pos.y > 6 || Math.abs(m - L) >= e || (ouvert > 0 && !ped && dz > 0 && Math.abs(dx) < 6)) return t;
+    const v = m < L ? L - e : L + e; if (Math.abs(dx) >= Math.abs(dz)) pos.x = B.x + Math.sign(dx) * v; else pos.z = B.z + Math.sign(dz) * v;
+    return true;
+  };
+  const cx = contexte; contexte = function () {
+    const dz = joueur.pos.z - B.z - L;
+    if (!dedans && ouvert <= 0 && dz > 0 && dz < 9 && Math.abs(joueur.pos.x - B.x) < 7) return ["BARRIÈRE", () => ouvrir("⛔ Zone militaire", [["Entrer déclenche 6 étoiles : l'armée tirera sur toi."], ["Forcer l'entrée", () => { ouvert = 12; fermer(); }, false, "background:#8c2f39"], ["Faire demi-tour", fermer]])];
+    return cx();
+  };
+  // ---- Soldats : 2 à la barrière, 6 en patrouille ----
+  const tours = [[-32, -32], [32, -32], [32, 14], [-32, 14]];
+  const soldats = Array.from({ length: 8 }, (_, k) => {
+    const g = creerHumain(0x4b5320), garde = k < 2; boite(g, .7, .3, .7, 0x39401c, 0, 2.52, 0); boite(g, .96, .6, .56, 0x2b2f1c, 0, 1.45, 0);
+    g.u.arme.visible = g.u.tenu = true;
+    const p = { mesh: g, pos: g.position, cible: true, fixe: true, pv: 120, mort: 0, peur: 0, bx: 0, bz: 0, coin: 0, sens: 1 }; pietons.push(p);
+    const s = { p, garde, k, i: k % 4, t: 1, tombe: false, poste: garde ? { x: B.x + (k ? 5 : -5), z: B.z + L - 3 } : { x: B.x + tours[k % 4][0] * (k > 5 ? .6 : 1), z: B.z + tours[k % 4][1] * (k > 5 ? .6 : 1) } };
+    p.pos.set(s.poste.x, 0, s.poste.z); return s;
+  });
+  const gc = gererCiel; gererCiel = function (dt) {
+    gc(dt);
+    const pres = Math.hypot(joueur.pos.x - B.x, joueur.pos.z - B.z - L), interieurB = Math.abs(joueur.pos.x - B.x) < L && Math.abs(joueur.pos.z - B.z) < L;
+    if (interieurB && pres < 14) ouvert = Math.max(ouvert, 2);                     // on peut toujours ressortir
+    ouvert -= dt; bras.rotation.z += ((ouvert > 0 ? 1.4 : 0) - bras.rotation.z) * Math.min(1, 4 * dt);
+    if (dedans || dist(joueur.pos, B) > 130) return;
+    for (const s of soldats) {
+      const p = s.p;
+      if (p.mort > 0) { if (!s.tombe) { s.tombe = true; chaleur = 6; calme = 0; } continue; }
+      if (s.tombe) { s.tombe = false; p.pv = 120; p.pos.set(s.poste.x, 0, s.poste.z); p.mesh.rotation.x = 0; }
+      const d = dist(p.pos, joueur.pos), alerte = chaleur >= 6 && d < 40 && ligneDeVue(p.pos, joueur.pos);
+      if (alerte) { p.mesh.rotation.y = Math.atan2(joueur.pos.x - p.pos.x, joueur.pos.z - p.pos.z);
+        if ((s.t -= dt) <= 0) { s.t = 1.2; p.mesh.u.tir = .4; const a = p.mesh.rotation.y + hasard(-.1, .1); tirer(p.pos.x + Math.sin(a), 1.4, p.pos.z + Math.cos(a), a, 6, true); } }
+      else if (!s.garde) { const [x, z] = tours[s.i], e = s.k > 5 ? .6 : 1, a = Math.atan2(B.x + x * e - p.pos.x, B.z + z * e - p.pos.z);
+        p.pos.x += Math.sin(a) * 3 * dt; p.pos.z += Math.cos(a) * 3 * dt; p.mesh.rotation.y = a; if (Math.hypot(B.x + x * e - p.pos.x, B.z + z * e - p.pos.z) < 1) s.i = (s.i + 1) % 4; }
+      else p.mesh.rotation.y = 0;
+    }
+  };
+}
+// ============ PARTIE 34 : PLONGÉE, SOUS-MARIN, ÉPAVES ============
+{
+  const BOUEE = { x: DEB + 70, z: -40 }, T = 45, HAUT = 20;
+  let D = null, sub = false, total = 0, pris = {};
+  const bo = new THREE.Group(); bo.position.set(BOUEE.x, 0, BOUEE.z); scene.add(bo);
+  boite(bo, 2, 1, 2, 0xff7b00, 0, .2, 0); boite(bo, .15, 3, .15, 0xf4f4f4, 0, 2, 0); boite(bo, 1.3, .8, .06, 0xd62839, .7, 3, 0); boite(bo, 1.4, .18, .08, 0xffffff, .7, 3, 0);
+  DEST.push(["🤿 Plongée", BOUEE]); const li = lieux; lieux = () => [...li(), [BOUEE, "🤿", "#4dd8ff"]];
+  const jg = document.createElement("div"); jg.style.cssText = "position:fixed;top:80px;left:50%;transform:translateX(-50%);font:900 18px system-ui;text-shadow:0 2px 5px #000;pointer-events:none;white-space:nowrap"; document.body.append(jg);
+  const rond = (p, r, l, c, x, y, z, rx = 0) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, l, 14), mat(c)); m.position.set(x, y, z); m.rotation.x = rx; p.add(m); return m; };
+  const bulle = (p, r, c, x, y, z) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 9), mat(c)); m.position.set(x, y, z); p.add(m); return m; };
+  function sousMarin() {
+    const g = new THREE.Group(); rond(g, 1.1, 3.2, 0xffc300, 0, 0, 0, 1.5708); bulle(g, 1.1, 0xffc300, 0, 0, 1.6); bulle(g, 1.1, 0xffc300, 0, 0, -1.6); bulle(g, .75, 0x4dd8ff, 0, .15, 2.15);
+    boite(g, .9, .9, 1.4, 0xe6a800, 0, 1.3, -.2); rond(g, .1, 1, 0x555b66, 0, 2.2, 0); for (const s of [-1, 1]) { boite(g, 1.4, .12, .7, 0xd62839, s * 1.5, -.2, -1.6); bulle(g, .25, 0x4dd8ff, s * 1.02, .1, .5); bulle(g, .25, 0x4dd8ff, s * 1.02, .1, -.6); }
+    boite(g, .12, 1.3, .7, 0xd62839, 0, .6, -2.5); g.helice = new THREE.Group(); g.helice.position.z = -2.8; g.add(g.helice); boite(g.helice, 1.6, .2, .08, 0x555b66, 0, 0, 0); boite(g.helice, .2, 1.6, .08, 0x555b66, 0, 0, 0); return g;
+  }
+  function tresor(k) {
+    const g = new THREE.Group();
+    if (k === 0) { boite(g, 1.2, .7, .8, 0x6b4426, 0, .35, 0); boite(g, 1.28, .25, .86, 0xffc300, 0, .82, 0); for (let i = 0; i < 5; i++) bulle(g, .13, 0xffd23f, -.4 + i * .2, 1, (i % 2) * .2); }
+    else if (k === 1) { rond(g, .35, .8, 0xc1633a, 0, .5, 0); bulle(g, .42, 0xc1633a, 0, .55, 0); rond(g, .18, .45, 0xc1633a, 0, 1.1, 0); for (const e of [-1, 1]) boite(g, .08, .45, .1, 0x8a4a2a, e * .33, 1, 0); }
+    else { bulle(g, .55, 0xff9ec0, 0, .1, 0).scale.y = .35; bulle(g, .55, 0xffc4d8, 0, .5, -.3).scale.set(1, .25, 1); bulle(g, .22, 0xffffff, 0, .4, .1); }
+    return g;
+  }
+  function fond() {
+    interieur.clear(); const b = (l, h, p, c, x, y, z) => boite(interieur, l, h, p, c, PIECE + x, y, z);
+    b(T * 2 + 20, .5, T * 2 + 20, 0xbfae7a, 0, -.25, 0);
+    for (let i = 0; i < 40; i++) { const x = Math.sin(i * 7.3) * 40, z = Math.cos(i * 3.1) * 40; if (i % 3) b(.3, 2 + i % 4, .3, i % 2 ? 0x2f8a46 : 0x1f6b3a, x, 1 + (i % 4) / 2, z).rotation.z = Math.sin(i) * .25; else b(1.5 + i % 3, 1 + i % 2, 1.5, i % 2 ? 0x6b6f78 : 0xff6b8a, x, .6, z); }
+    // galion
+    b(7, 2.5, 16, 0x5a3d31, -22, 1.2, 15).rotation.z = .25; b(5, 1.5, 4, 0x6b4426, -22.5, 3, 8); for (const z of [12, 19]) { b(.5, 11, .5, 0x4a2c17, -23, 6, z).rotation.z = .25; b(6, .3, .3, 0x4a2c17, -23.5, 9, z).rotation.z = .25; }
+    for (let k = 0; k < 6; k++) b(.4, 3, .4, 0x4a2c17, -18.5, 2, 9 + k * 2.4).rotation.z = -.3;
+    // cargo
+    b(8, 4, 18, 0x8c2f39, 22, 2, -14).rotation.z = -.15; b(5, 3, 5, 0xd8d3c4, 22.5, 5.2, -19); rond(interieur, 1, 3, 0x2b2d42, PIECE + 22.6, 8, -19); for (let k = 0; k < 4; k++) b(2.5, 2, 2.5, [0x1d6fe0, 0x2bb34a][k % 2], 15 + k % 2 * 2, 1, -6 - k * 3).rotation.y = k;
+    // avion
+    rond(interieur, 1.4, 11, 0xdfe6ea, PIECE - 10, 1.5, -24, 1.5708); b(16, .25, 2.5, 0xc9ced6, -10, 1.4, -23).rotation.z = .12; b(.25, 3, 2, 0xd62839, -10, 3.5, -29); bulle(interieur, 1.4, 0x4dd8ff, PIECE - 10, 1.5, -18.5);
+  }
+  const POS = [[-18, 15], [-27, 11], [-22, 24], [-17, 6], [-25, 20], [17, -10], [27, -17], [20, -25], [14, -18], [-10, -17], [-4, -27], [-17, -26], [2, 22], [30, 25], [0, -4]];
+  function plonger() {
+    const v = joueur.voiture, ret = { p: joueur.pos.clone(), v };
+    if (v) { v.vitesse = 0; joueur.voiture = null; } fermer(); fond();
+    dedans = { nom: "Océan", taille: T, type: 0, soin: 0, zone: BOUEE, plongee: true };
+    D = { ret, y: HAUT - 3, air: sub ? 240 : 60, butin: 0, objets: [], requins: [], pince: 0, mord: 0 };
+    joueur.pos.set(PIECE, D.y, 0); joueur.vy = 0; mesh.visible = !sub; if (sub) { D.sm = sousMarin(); interieur.add(D.sm); }
+    POS.forEach(([x, z], i) => { if (pris[i] > Date.now()) return; const k = i % 3, m = tresor(k); m.position.set(PIECE + x, 0, z); interieur.add(m); D.objets.push({ i, m, x, z, k }); });
+    for (let k = 0; k < 3; k++) { const g = new THREE.Group(); bulle(g, .8, 0x6b7a8f, 0, 0, 0).scale.set(1, .9, 2.6); boite(g, .15, 1.1, .9, 0x6b7a8f, 0, .9, -.1); boite(g, .15, 1.4, .7, 0x56657a, 0, .2, -2.3); boite(g, 2.6, .15, .7, 0x56657a, 0, -.3, .2); boite(g, .7, .12, .2, 0xffffff, 0, -.35, 1.9); interieur.add(g); D.requins.push({ g, a: k * 2.1, x: 0, z: 0, fuite: 0 }); }
+    message(sub ? "🟡 Sous-marin : explore les épaves" : "🤿 60 s d'air : explore vite !");
+  }
+  function sortirEau(panne) {
+    if (!D) return; const { ret, butin } = D, gain = panne ? butin >> 1 : butin; D = null; dedans = null; scene.fog.near = 80; interieur.clear();
+    joueur.pos.copy(ret.p); joueur.vy = 0; if (ret.v && voitures.includes(ret.v)) { joueur.voiture = ret.v; mesh.visible = false; joueur.pos.copy(ret.v.pos); } else mesh.visible = true;
+    argent += gain; total += gain; jg.textContent = ""; if (panne) blesser(35); hud(); sauver(); message((panne ? "😵 Plus d'air ! " : "🌊 Remontée · ") + "+" + gain + " $");
+  }
+  const menu = () => ouvrir("🤿 Plongée · trésors remontés : " + total + " $", [["Plonger en combinaison (60 s d'air)", () => { const a = sub; sub = false; plonger(); sub = a; }],
+    sub ? ["🟡 Plonger en sous-marin (4 min, à l'abri)", plonger] : ["Acheter le sous-marin : 8000 $", () => { argent -= 8000; sub = true; hud(); sauver(); menu(); }, argent < 8000]]);
+  const cx = contexte; contexte = function () {
+    if (D) {
+      const x = joueur.pos.x - PIECE, o = D.objets.find(o => Math.hypot(x - o.x, joueur.pos.z - o.z) < 3 && D.y < 4);
+      if (o) return [o.k === 0 ? "FORCER " + (3 - D.pince) : "RAMASSER", () => { if (o.k === 0 && ++D.pince < 3) return ton("impacts", 200, .15, "square", .2, 90);
+        D.pince = 0; const g = [600, 300, 200][o.k] + (Math.random() * 150 | 0); D.butin += g; pris[o.i] = Date.now() + 600000; interieur.remove(o.m); D.objets.splice(D.objets.indexOf(o), 1); ton("interface", 1300, .2, "triangle", .25, 1900); message("+" + g + " $"); }];
+      return D.y > HAUT - 5 ? ["REMONTER", () => sortirEau()] : null;
+    }
+    const v = joueur.voiture; if (!dedans && (!v || v.bateau) && dist(joueur.pos, BOUEE) < 14) return ["PLONGER", menu];
+    return cx();
+  };
+  const mb = majBoutons; majBoutons = function () {
+    if (!D) return mb();
+    for (const [id, t] of [["bSaut", "MONTER"], ["bSprint", "DESCENDRE"]]) { const b = el(id); b.style.display = ""; b.textContent = t; }
+    for (const id of ["bAuto", "bTir", "bTir2"]) el(id).style.display = "none";
+  };
+  const cs = cameraSuivi; cameraSuivi = function (dt) {
+    if (!D || dedans?.plongee !== true) { if (D) { D = null; jg.textContent = ""; } return cs(dt); }
+    const p = joueur.pos;
+    if (!pause) {
+      const monte = entree.saut || sautTactile, bas = sautSprint || touches.ShiftLeft || touches.ShiftRight;
+      D.y = Math.max(sub ? 1.4 : 0, Math.min(HAUT, D.y + ((monte ? 7 : 0) - (bas ? 7 : 0) - (sub ? 0 : .6)) * dt));
+      D.air -= dt; if (!sub && D.y > HAUT - 1) D.air = Math.min(60, D.air + 25 * dt);
+      for (const r of D.requins) {
+        const x = p.x - PIECE - r.x, z = p.z - r.z, d = Math.hypot(x, z), chasse = !sub && d < 14 && r.fuite <= 0;
+        r.fuite -= dt; r.a = chasse ? Math.atan2(x, z) : r.a + dt * .25; const vit = chasse ? 5.5 : 4;
+        r.x = Math.max(-T, Math.min(T, r.x + Math.sin(r.a) * vit * dt)); r.z = Math.max(-T, Math.min(T, r.z + Math.cos(r.a) * vit * dt));
+        const y = chasse ? D.y + 1 : 6 + Math.sin(temps + r.a) * 3; r.g.position.set(PIECE + r.x, y, r.z); r.g.rotation.y = r.a + Math.sin(temps * 6) * .08;
+        if (chasse && d < 2) { r.fuite = 6; blesser(14); message("🦈 Requin !"); }
+      }
+      if (D.air <= 0) return sortirEau(true);
+    }
+    p.y = D.y; joueur.vy = 0;
+    if (D.sm) { D.sm.position.set(p.x, D.y, p.z); D.sm.rotation.y = mesh.rotation.y; D.sm.helice.rotation.z += dt * 12; }
+    else { mesh.rotation.x = .9; mesh.u.jambes.forEach((j, i) => j.rotation.x = Math.sin(temps * 8 + i * 3.14) * .6); }
+    D.objets.forEach(o => o.m.rotation.y += dt * .6);
+    camera.position.set(p.x - Math.sin(camYaw) * 11, D.y + 3 + camPitch * 5, p.z - Math.cos(camYaw) * 11); camera.lookAt(p.x, D.y + 1, p.z);
+    jg.textContent = "🫧 " + Math.ceil(D.air) + " s · 💰 " + D.butin + " $ · ↕ " + Math.round(HAUT - D.y) + " m";
+  };
+  const gc = gererCiel; gererCiel = function (dt) { gc(dt); if (!D) { if (mesh.rotation.x) mesh.rotation.x = 0; return; } scene.background.setHex(0x0b3d63); scene.fog.color.setHex(0x0b3d63); scene.fog.near = 8; scene.fog.far = 55; };
+  const ar = arreter; arreter = function (m) { if (D) { D = null; jg.textContent = ""; } ar(m); };
+  const dn = donnees; donnees = () => ({ ...dn(), mer: { sub, total }, ...(D ? { joueur: { x: D.ret.p.x, y: 0, z: D.ret.p.z, yaw: camYaw, v: -1 } } : {}) });
+  const ap = appliquer; appliquer = function (d) { if (D) sortirEau(); ap(d); sub = !!d.mer?.sub; total = d.mer?.total || 0; };
 }
 
 Math.random = alea0;
