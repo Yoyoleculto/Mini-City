@@ -6869,7 +6869,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
 // ============ PARTIE 22 : AIDE ============
 {
   const AIDE = {
-    "🎮 Contrôles": ["Tactile : joystick pour bouger, glisse l'écran pour regarder, bouton orange pour l'action du lieu.", "Clavier : ZQSD, Espace (saut/frein), F (véhicule), E (action), Maj (sprint/nitro), Tab (armes), P (menu), M (carte).", "Dérapage : à vive allure, tourne en tenant FREIN (Espace). Plus il dure, plus il rapporte (200 $ max), sans choc.", "Les chocs abîment l'avant, l'arrière ou un côté. Très abîmée, la voiture perd de la vitesse ou tire d'un côté : répare au garage.", "Manette : sticks pour bouger et regarder, RT tirer/accélérer, LT reculer, A saut/frein, B tirer en voiture, X action, Y véhicule, RB sprint/nitro, LB arme, Start menu, Select carte. Menus : croix, A valider, B fermer.", "Voiture : H klaxon, J/L clignotants, I warning, U feux de route, O portes, Y coffre."],
+    "🎮 Contrôles": ["Tactile : joystick pour bouger, glisse l'écran pour regarder, bouton orange pour l'action du lieu.", "Clavier : ZQSD, Espace (saut/frein), F (véhicule), E (action), Maj (sprint/nitro), Tab (armes), P (menu), M (carte).", "Dérapage : à vive allure, tourne en tenant FREIN (Espace). Plus il dure, plus il rapporte (200 $ max), sans choc.", "Les chocs abîment l'avant, l'arrière ou un côté. Très abîmée, la voiture perd de la vitesse ou tire d'un côté : répare au garage.", "Manette PS4 : R2 accélérer/tirer à pied, L2 reculer, □ action (ou frein s'il n'y en a pas), ○ nitro/sprint, ✕ saut, △ véhicule, R1 tirer, L1 arme ou feux, ◀▶▼ clignotants, L3 klaxon, R3 portes, SHARE coffre, OPTIONS menu. Menus : croix, ✕ valider, ○ fermer.", "Voiture : H klaxon, J/L clignotants, I warning, U feux de route, O portes, Y coffre."],
     "💰 Argent et niveaux": ["Gagne avec les missions, métiers, l'histoire, les coffres, les DAB, la pêche et les défis.", "Gagner de l'argent donne de l'XP ; chaque niveau et succès rapporte une prime. La banque protège ton argent de l'amende."],
     "📖 Histoire": ["Menu → Histoire. Suis le repère jaune et le texte en haut.", "Après un échec, reprends au dernier point. Les missions finies peuvent être rejouées.", "SABOTER/POSER : reste à pied sur le point et tape vite le bouton.", "Poursuite : détruis le véhicule avec tirs ou chocs. Tes choix changent la fin."],
     "🎯 Missions": ["Menu → Missions : suis le repère avant la fin du chrono.", "Pompier : prends le camion, va au feu, descends, vise et maintiens TIRER.", "Ambulance : arrête-toi près du patient, descends, tape SOIGNER, remonte et va à l'hôpital.", "Dépannage : ACCROCHER la voiture derrière la dépanneuse puis va au garage."],
@@ -7413,7 +7413,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   for (const n of ["gesturestart", "gesturechange", "dblclick"]) document.addEventListener(n, e => e.preventDefault(), { passive: false });
   document.addEventListener("touchmove", e => { if (e.touches.length > 1 && e.cancelable) e.preventDefault(); }, { passive: false });
   const st = document.createElement("style"); st.textContent = "html,body,button{touch-action:manipulation}body,canvas,.btn,#joy{touch-action:none}.foc{outline:4px solid #ffd23f!important;outline-offset:2px}"; document.head.append(st);
-  let avant = [], t0 = 0, foc = null, nav = 0, actif = false;
+  let avant = [], t0 = 0, foc = null, nav = 0, actif = false, pris = false, maj = 0; const tenu = {};
   const menuOuvert = () => {
     if (!pause && el("start").style.display === "none" && !mortActive) return null;
     return [...document.body.children].filter(d => d.tagName === "DIV" && d.querySelector("button") && getComputedStyle(d).display !== "none" && +getComputedStyle(d).zIndex >= 7)
@@ -7439,16 +7439,35 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     }
     if (foc) { foc.classList.remove("foc"); foc = null; }
     if (!lancement) { avant = b; return; }
-    const v = joueur.voiture, y = v && !v.vol ? Math.max(-1, Math.min(1, ly + b[6] - b[7])) : ly;
+    const v = joueur.voiture, y = v ? Math.max(-1, Math.min(1, ly + b[6] - b[7])) : ly;          // L2 recule, R2 accélère
     if (lx || y) { joy.x = lx; joy.y = y; actif = true; } else if (actif) { joy.x = joy.y = 0; actif = false; }
     if (rx || ry) { camYaw -= rx * 2.8 * dt; camPitch = Math.max(.1, Math.min(1.2, camPitch + ry * 1.6 * dt)); dernierRegard = temps; }
-    const tient = (i, f) => { if (on(i) !== (avant[i] > .4)) f(on(i)); };      // ne touche aux commandes qu'au changement
-    tient(0, x => touches.Space = x); tient(5, x => touches.ShiftLeft = x); tient(10, x => touches.KeyH = x);
-    tient(v ? 1 : 7, x => { entree.tir = x; if (x) entree.appui = true; });
-    if (neuf(12)) document.querySelector(".prop button")?.click(); if (neuf(2)) contexte()?.[1](); if (neuf(3)) basculerVoiture(); if (neuf(4)) changerArme(); if (neuf(9)) menuPrincipal(); if (neuf(8)) carte();
+    if (neuf(2)) { const c = contexte(); if (c) { c[1](); pris = true; } }        // carré : action s'il y en a une, sinon frein
+    if (!on(2)) pris = false;
+    const etat = { Space: (on(0) && (!v || v.vol)) || (!!v && on(2) && !pris), ShiftLeft: on(1), KeyH: on(10) };
+    for (const k in etat) if (etat[k] !== !!tenu[k]) tenu[k] = touches[k] = etat[k];
+    const tir = v ? on(5) : on(7) || on(5); if (tir !== !!tenu.tir) { tenu.tir = entree.tir = tir; if (tir) entree.appui = true; }
+    const touche = code => { dispatchEvent(new KeyboardEvent("keydown", { code })); dispatchEvent(new KeyboardEvent("keyup", { code })); };
+    if (v) { if (neuf(14)) touche("KeyJ"); if (neuf(15)) touche("KeyL"); if (neuf(13)) touche("KeyI"); if (neuf(11)) touche("KeyO"); if (neuf(8)) touche("KeyY"); }
+    else { if (neuf(4)) changerArme(); if (neuf(8)) carte(); }
+    const prop = document.querySelector(".prop button");
+    if (neuf(12)) { if (prop) prop.click(); else if (v) touche("KeyU"); }
+    if (v && neuf(4)) touche("KeyU");
+    if (neuf(3)) basculerVoiture(); if (neuf(9)) menuPrincipal(); if (neuf(17)) carte();
     avant = b;
   }
   requestAnimationFrame(lire);
+  st.textContent += "body.pad [data-k]::after{content:attr(data-k);position:absolute;top:-7px;right:-7px;min-width:18px;padding:0 3px;border-radius:9px;background:#000;border:1px solid #fff;font:900 11px/17px system-ui;color:#fff;pointer-events:none;z-index:2}body.pad .barb{position:relative!important}";
+  setInterval(() => {                                   // pastilles PS4, seulement si une manette est branchée
+    let n = false; try { n = [...(navigator.getGamepads?.() || [])].some(x => x?.connected); } catch (_) {}
+    document.body.classList.toggle("pad", n); if (!n) return;
+    const v = joueur.voiture, k = (e, t) => { if (e && e.dataset.k !== t) e.dataset.k = t; };
+    k(el("bAction"), "□"); k(el("bAuto"), "△"); k(el("bSaut"), v && !v.vol ? "□" : "✕"); k(el("bSprint"), "○");
+    k(el("bTir"), v ? "R1" : "R2"); k(el("bTir2"), "R1"); k(el("bArme"), "L1"); k(el("bMenu"), "OPT"); k(el("bMap"), v ? "PAVÉ" : "SHARE");
+    const T = { "◀": "◀", "⚠": "▼", "▶": "▶", "💡": "L1", "🚪": "R3", "🧳": "SH", "📢": "L3", "NITRO": "○" };
+    for (const e of document.querySelectorAll("button.btn")) { const t = T[e.textContent]; if (t) { k(e, t); if (e.textContent !== "NITRO") e.classList.add("barb"); } }
+    const p = document.querySelector(".prop button"); k(p, "▲"); if (p) p.style.position = "relative";
+  }, 400);
   addEventListener("gamepadconnected", () => message("🎮 Manette connectée"));
 }
 
@@ -7467,6 +7486,78 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     document.body.append(d); fin = setTimeout(oter, 60000); ton("interface", 700, .15, "triangle", .2, 1100);
   };
   addEventListener("keydown", e => { if (e.code === "Enter" && d && !pause && !e.repeat && e.target.tagName !== "INPUT") d.querySelector("button").click(); });
+}
+
+// ============ PARTIE 32 : COURSES (circuits, chrono, rivaux, classement) ============
+{
+  const C = [["Centre", [[3,3],[10,3],[10,10],[3,10]]], ["Grand tour", [[2,2],[13,2],[13,13],[2,13]]], ["Serpent", [[3,3],[5,3],[5,8],[8,8],[8,4],[11,4],[11,11],[3,11]]], ["Le huit", [[3,3],[7,3],[7,11],[11,11],[11,7],[3,7]]]];
+  let K = null, REC = {}, tours = 1, canal = null;
+  const moi = () => window.reseau?.moi().n || "Toi", fmt = t => Math.floor(t / 60) + ":" + (t % 60).toFixed(2).padStart(5, "0");
+  const env = p => window.reseau?.canal()?.send({ type: "broadcast", event: "course", payload: { ...p, n: moi() } });
+  const PT = { x: rue(3) + 9, z: rue(3) - 9 };
+  enseigne("🏁 COURSES", PT.x, PT.z, 8); boite(scene, 8, .08, 8, 0xf4f4f4, PT.x, .1, PT.z);
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) if ((i + j) % 2) boite(scene, 2, .09, 2, 0x15171c, PT.x - 3 + i * 2, .11, PT.z - 3 + j * 2);
+  DEST.push(["🏁 Courses", PT]);
+  const arche = new THREE.Mesh(balise.geometry, new THREE.MeshBasicMaterial({ color: 0x3dff7a, transparent: true, opacity: .3, side: THREE.DoubleSide, depthWrite: false })); arche.scale.set(2, .6, 2); arche.visible = false; scene.add(arche);
+  const hud2 = document.createElement("div"); hud2.style.cssText = "position:fixed;top:80px;left:50%;transform:translateX(-50%);font:900 20px system-ui;text-shadow:0 2px 5px #000;pointer-events:none;white-space:nowrap"; document.body.append(hud2);
+  function finir(abandon) {
+    if (!K) return; for (const r of K.riv) if (voitures.includes(r.v) && joueur.voiture !== r.v) retirer(r.v);
+    K = null; gps = null; arche.visible = false; hud2.textContent = "";
+    if (abandon) message("🏳 Course abandonnée");
+  }
+  function lancer(c, n, sid, rang = 0) {
+    if (K) finir(); if (mission) finMission(false); if (dedans) quitterMaison(); quitterCachette(); fermer();
+    const pts = C[c][1].map(([i, j]) => ({ x: rue(i), z: rue(j) })), a = Math.atan2(pts[1].x - pts[0].x, pts[1].z - pts[0].z), fx = Math.sin(a), fz = Math.cos(a);
+    const grille = k => ({ x: pts[0].x + fx * (6 - (k >> 1) * 6) + fz * (k % 2 ? -2.6 : 2.6), z: pts[0].z + fz * (6 - (k >> 1) * 6) - fx * (k % 2 ? -2.6 : 2.6) });
+    let v = joueur.voiture;
+    if (!v || v.vol || v.bateau) { if (v) sortir(); v = maVoiture && !maVoiture.epave && voitures.includes(maVoiture) && !maVoiture.vol && !maVoiture.bateau ? maVoiture : null;
+      if (!v) { v = creerVoiture(0x1d6fe0, false, 2); voitures.push(v); } }
+    const g = grille(rang); v.ia = false; v.mien = true; v.vitesse = 0; v.pos.set(g.x, 0, g.z); v.angle = v.mesh.rotation.y = a; joueur.voiture = v; mesh.visible = false; joueur.pos.copy(v.pos); camYaw = a; chaleur = 0;
+    const solo = !window.enLigne(), riv = !solo ? [] : [[0xe63946, "Max", 24], [0xffc300, "Zoé", 27], [0x8e44ad, "Rico", 30]].map(([col, nom, vit], k) => {
+      const w = creerVoiture(col, false, 2), q = grille(k + 1); w.ia = false; w.pnj = true; w.mien = true; w.pos.set(q.x, 0, q.z); w.angle = w.mesh.rotation.y = a; voitures.push(w); return { v: w, nom, vit, i: 1, fait: 0, t: 0 }; });
+    K = { c, n, sid, pts, riv, v, i: 1, fait: 0, t: 0, cd: solo ? 3.5 : 9.5, bip: 0, total: (pts.length) * n };
+    gps = { ...pts[1] };
+  }
+  const table = c => REC[c] || [];
+  function noter(cle, nom, t) { const l = [...table(cle), { n: nom, t }].sort((a, b) => a.t - b.t).slice(0, 5); REC[cle] = l; return l[0].t === t && l[0].n === nom; }
+  function arriver() {
+    const cle = K.c + "_" + K.n, t = K.t, place = 1 + K.riv.filter(r => r.fait >= K.total).length, record = noter(cle, moi(), t);
+    const gain = (K.sid ? 800 : [1500, 700, 300, 100][place - 1] || 100) * K.n + (record ? 300 : 0), c = K.c, n = K.n, sid = K.sid;
+    argent += gain; hud(); if (sid) env({ t: "fin", sid, cle, temps: t }); finir(); sauver();
+    ouvrir("🏁 " + (sid ? "Arrivé" : place === 1 ? "Victoire !" : place + "e place") + " · " + fmt(t), [[(record ? "⭐ Nouveau record ! " : "") + "+" + gain + " $"], ...table(cle).map((r, i) => [(i + 1) + ". " + r.n + " · " + fmt(r.t)]), ...(sid ? [] : [["↺ Rejouer", () => lancer(c, n)]])]);
+  }
+  function menu() {
+    ouvrir("🏁 Courses", [{ ligne: [1, 2, 3].map(n => [(n === tours ? "✔ " : "") + n + " tour" + (n > 1 ? "s" : ""), () => { tours = n; menu(); }]) },
+      ...C.map(([nom], c) => [nom + " · record : " + (table(c + "_" + tours)[0] ? fmt(table(c + "_" + tours)[0].t) + " (" + table(c + "_" + tours)[0].n + ")" : "aucun"), () => {
+        const sid = window.enLigne() ? Date.now() : 0; if (sid) env({ t: "go", sid, c, tours }); lancer(c, tours, sid); }]),
+      ...(K ? [["🏳 Abandonner la course", () => { finir(true); fermer(); }]] : []), ["En ligne, les autres sont invités ; en solo, 3 rivaux. Gain selon la place."]], false, menuPrincipal);
+  }
+  setInterval(() => { const c = window.reseau?.canal(); if (!c || c === canal) return; canal = c; c.on("broadcast", { event: "course" }, ({ payload: d }) => {
+    if (!d || typeof d.sid !== "number") return; const nom = String(d.n).slice(0, 16);
+    if (d.t === "go" && C[d.c] && [1, 2, 3].includes(d.tours)) window.proposer("🏁 " + nom + " : " + C[d.c][0], "✔ Participer", () => lancer(d.c, d.tours, d.sid, 1 + Math.random() * 3 | 0));
+    else if (d.t === "fin" && Number.isFinite(d.temps) && d.temps > 5 && /^[0-3]_[123]$/.test(d.cle)) { noter(d.cle, nom, d.temps); message("🏁 " + nom + " : " + fmt(d.temps)); } }); }, 500);
+  const ou = ouvrir; ouvrir = function (titre, liste, ...r) { return ou(titre, titre.startsWith("Menu ·") ? [...liste, ["🏁 Courses & records", menu]] : liste, ...r); };
+  const cx = contexte; contexte = function () { if (K) return null; return !dedans && joueur.voiture && dist(joueur.pos, PT) < 9 || !dedans && !joueur.voiture && dist(joueur.pos, PT) < 6 ? ["COURSE", menu] : cx(); };
+  const cr = crime; crime = function (n) { if (!K) cr(n); };
+  const co = conduire; conduire = function (v, dt) { if (K && K.cd > 0 && v === K.v) { v.vitesse = 0; joueur.pos.copy(v.pos); return; } co(v, dt); };
+  const gc = gererCiel; gererCiel = function (dt) {
+    gc(dt); if (!K) return;
+    if (joueur.voiture !== K.v || mission) return finir(true);
+    const but = K.pts[K.i % K.pts.length]; arche.visible = true; arche.position.set(but.x, 9, but.z); gps = { x: but.x, z: but.z };
+    if (K.cd > 0) { K.cd -= dt; const s = Math.ceil(K.cd - .5); hud2.textContent = s > 0 ? "Départ dans " + s : "GO !"; if (s !== K.bip && s <= 3) { K.bip = s; ton("interface", s > 0 ? 440 : 880, .25, "square", .25); } return; }
+    K.t += dt;
+    for (const r of K.riv) {
+      if (r.fait >= K.total || r.v.epave || joueur.voiture === r.v) continue;
+      const q = K.pts[r.i % K.pts.length], d = dist(r.v.pos, q);
+      r.t += dt; viser(r.v, q, r.vit * (d < 14 ? .55 : 1) * Math.min(1, r.t / 2), dt); r.v.vitesse = r.vit;
+      if (d < 5) { r.i++; r.fait++; }
+    }
+    if (dist(joueur.pos, but) < 11) { K.i++; K.fait++; ton("interface", 1100, .12, "triangle", .25); if (K.fait >= K.total) return arriver(); }
+    const mien = K.fait * 1000 - dist(joueur.pos, K.pts[K.i % K.pts.length]), devant = K.riv.filter(r => r.fait >= K.total || r.fait * 1000 - dist(r.v.pos, K.pts[r.i % K.pts.length]) > mien).length;
+    hud2.textContent = "🏁 " + (K.riv.length ? (devant + 1) + "/" + (K.riv.length + 1) + " · " : "") + "tour " + Math.min(K.n, 1 + (K.fait / K.pts.length | 0)) + "/" + K.n + " · " + fmt(K.t);
+  };
+  const dn = donnees; donnees = () => ({ ...dn(), records: REC });
+  const ap = appliquer; appliquer = function (d) { finir(); ap(d); REC = { ...d.records }; };
 }
 
 Math.random = alea0;
