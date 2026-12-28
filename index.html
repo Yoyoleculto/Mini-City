@@ -1617,7 +1617,7 @@ bouton("bTir2", presserTir, () => entree.tir = false);
 bouton("bAuto", () => basculerVoiture());
 const toile = renderer.domElement, regards = {};
 toile.onpointerdown = e => {
-  toile.setPointerCapture(e.pointerId); regards[e.pointerId] = [e.clientX, e.clientY];
+  if (document.pointerLockElement !== toile) { try { toile.setPointerCapture(e.pointerId); } catch (_) {} regards[e.pointerId] = [e.clientX, e.clientY]; }
   if (e.pointerType === "mouse" && e.button === 0) {
     presserTir();
     try { const p = toile.requestPointerLock(); if (p) p.catch(() => {}); } catch (_) {}
@@ -1656,6 +1656,7 @@ function lireEntrees() {
 }
 
 // ============ CAMÉRA, HUD, RADAR ============
+let camT = 1;
 function cameraSuivi(dt) {
   const v = joueur.voiture;
   if (v && temps - dernierRegard > 1.2) camYaw += ecartAngle(v.angle, camYaw) * Math.min(1, 5*dt);
@@ -1665,7 +1666,9 @@ function cameraSuivi(dt) {
   do {                                                // la caméra s'arrête avant les murs
     t += 0.1;
     x = p.x - Math.sin(camYaw)*Math.cos(camPitch)*d*t; y = p.y + 2.5 + Math.sin(camPitch)*d*t; z = p.z - Math.cos(camYaw)*Math.cos(camPitch)*d*t;
-  } while (t < 1 && !dansMur(x, y, z));
+  } while (t < 1 && !immeubles.some(b => b.d >= 1.5 && y < b.h && Math.abs(x - b.x) < b.d && Math.abs(z - b.z) < b.d));
+  camT = t < camT ? camT + (t - camT) * Math.min(1, 12 * dt) : camT + (t - camT) * Math.min(1, 2.5 * dt);
+  x = p.x + (x - p.x) * camT / t; z = p.z + (z - p.z) * camT / t; y = p.y + 2.5 + (y - p.y - 2.5) * camT / t;
   camera.position.set(x, y, z); camera.lookAt(p.x, p.y + 2.5, p.z);
 }
 const ctx = el("radar").getContext("2d");
@@ -6636,31 +6639,42 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     const [nom, intro, et] = M[i]; if (dedans) return message("Sors d'abord");
     if (mission) finMission(false); fermer(); CONFIG.gainsMissions.hist = (300 + i * 150) >> (rejeu ? 1 : 0);
     const go = () => lancerMission({ cle: "hist", nom, i, rejeu, temps: 300, creer: m => { m.base = k; return et.slice(k).map(etape); } });
-    if (!k) return scene2(intro, pt(et[0][1] || "p"), go);
-    if (joueur.voiture) sortir();
-    const q = pt(et[k - 1][1] || "p"); joueur.pos.set(q.x + 6, 0, q.z + 6); joueur.vy = 0; collision(joueur.pos, .8); joueur.pv = CONFIG.vieJoueur;
+    if (!teleporter(k ? et[k - 1][1] : depart(i))) return;
+    if (!k) return scene2(intro, joueur.pos.clone(), go);
+    joueur.pv = CONFIG.vieJoueur;
     const c = H.cp.armes; if (c) { c.p.forEach((v, n) => { if (v) possede[n] = true; }); c.m.forEach((v, n) => mun[n] = Math.max(mun[n], v)); arme = c.a; }
-    if (et.slice(k).some(e => "vrp".includes(e[0]))) { if (auto && !joueur.voiture) retirer(auto); auto = creerVoiture(0x8c2f39, false, 2); auto.ia = false; auto.mien = true; auto.pos.set(joueur.pos.x + 3, 0, joueur.pos.z); collision(auto.pos, 2); voitures.push(auto); }
     go(); hud(); message("↻ Reprise : étape " + (k + 1) + "/" + et.length);
   }
   let auto = null;
+  const depart = i => i > 0 ? [...M[i - 1][2]].reverse().find(e => e[1])[1] : "p";
+  function teleporter(ou) {                                     // au point de départ, avec une voiture
+    if (chaleur && calme < 2) { message("Sème la police avant de lancer une mission"); return false; }
+    if (dedans) quitterMaison(); if (joueur.voiture) sortir(); quitterCachette();
+    const q = pt(ou || "p"); joueur.pos.set(q.x + 6 + hasard(-2, 2), 0, q.z + 6 + hasard(-2, 2)); joueur.vy = 0; collision(joueur.pos, .8);
+    if (auto && auto !== maVoiture && voitures.includes(auto)) retirer(auto);
+    auto = creerVoiture(0x8c2f39, false, 2); auto.ia = false; auto.mien = true; auto.pos.set(joueur.pos.x + 4, 0, joueur.pos.z); collision(auto.pos, 2); voitures.push(auto); return true;
+  }
   const jouer = () => lancer(H.n);
   const reprendre = () => lancer(H.cp.n, H.cp.k);
   const fm = finMission; finMission = function (r) {
     const m = mission; fm(r); if (!m || !["hist", "job"].includes(m.def.cle)) return;
     for (const o of objs) { if (o.v) { if (o.v !== joueur.voiture) retirer(o.v); } else { scene.remove(o.mesh); const k = pietons.indexOf(o); if (k >= 0) pietons.splice(k, 1); } }
-    objs = []; act = null; if (m.def.cle === "job") return window.finJob(m, r);
+    objs = []; act = null; if (m.def.cle === "job") {
+      window.finJob(m, r); const j = m.def.job;
+      if (r && j !== undefined && !m.def.invite) window.proposer("✅ Service terminé", "▶ Recommencer " + m.def.nom, () => travailler(j));
+      return;
+    }
     if (!r) {
       if (!m.def.rejeu) { H.cp = { n: m.def.i, k: (m.base || 0) + m.k, armes: m.armes };
         setTimeout(() => { if (!mission && !pause && H.cp) ouvrir("💥 Mission échouée", [["↻ Reprendre au point de reprise", reprendre], ["↺ Recommencer la mission", jouer]]); }, 1500); }
       return;
     }
-    if (m.def.rejeu) return scene2(M[m.def.i][3], joueur.pos.clone(), () => message("Mission rejouée"));
+    if (m.def.rejeu) return scene2(M[m.def.i][3], joueur.pos.clone(), () => window.suite(m.def, m.def.i + 1));
     delete H.cp;
     const i = H.n, [, , , outro, choix] = M[i];
     scene2(outro, joueur.pos.clone(), c => {
       if (choix) H.sang += c; H.n++; sauver();
-      if (H.n < M.length) return message("📖 Mission " + (H.n + 1) + "/" + M.length + " débloquée");
+      if (H.n < M.length) return window.suite(m.def, H.n);
       const [fin, bonus] = H.sang <= 1 ? ["L:Tu as choisi la justice. La ville respire enfin.", 30000] : H.sang >= 4 ? ["M:Les Vipères ne sont plus. La ville a un nouveau roi : toi.|L:Je ne te reconnais plus.", 30000] : ["L:Vengé, mais pas perdu. Nico peut reposer.", 20000];
       scene2(fin, joueur.pos.clone(), () => { argent += bonus; hud(); sauver(); message("🏆 FIN · +" + bonus + " $"); });
     }, choix);
@@ -6715,7 +6729,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   function travailler(i) {
     const [nom, , habits, obj, f] = JOBS[i]; if (dedans) quitterMaison(); if (mission) finMission(false);
     type = obj; habit(habits); CONFIG.gainsMissions.job = paie(i);
-    const et = f(Math.floor(niv(i) / 3)); lancerMission({ cle: "job", job: i, nom, temps: 260, et, creer: () => et.map(etape) });
+    const et = f(Math.floor(niv(i) / 3)); if (!teleporter(et[0][1])) return habit(null); lancerMission({ cle: "job", job: i, nom, temps: 260, et, creer: () => et.map(etape) });
   }
   window.finJob = (m, r) => {
     habit(null); const i = m.def.job; if (!r || i === undefined) return;
@@ -6727,15 +6741,21 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   const dnJ = donnees; donnees = () => ({ ...dnJ(), metiers: PRO });
   const apJ = appliquer; appliquer = function (d) { habit(null); apJ(d); PRO = { ...d.metiers }; };
   window.metiers = metiers; window.etape = etape;
+  window.suite = (def, n) => {
+    if (def.invite) return message("⏳ Attends que le lanceur démarre la suite");
+    if (n < M.length) window.proposer("✅ Mission terminée", "▶ " + (n + 1) + ". " + M[n][0], () => lancer(n, 0, n < H.n));
+  }; window.histoire = () => menuHistoire();
   window.coopH = { objs: () => objs, act: () => act,
     infos: d => d.cle === "hist" ? { i: d.i, et: M[d.i][2] } : { job: d.job, et: d.et },
+    tp: teleporter, debloque: i => H.n >= i,
     rejoindre(v, depuis) {                              // v : invitation reçue
       if (mission) finMission(false); if (dedans) quitterMaison(); fermer();
       const h = v.i !== undefined, et = h ? M[v.i][2] : v.et;
       const go = () => { const k = Math.min(depuis(), et.length - 1); CONFIG.gainsMissions[h ? "hist" : "job"] = v.gain;
+        if (!teleporter(k ? et[k - 1][1] : h ? depart(v.i) : et[0][1])) return;
         if (v.job !== undefined) { type = JOBS[v.job][3]; habit(JOBS[v.job][2]); }
-        lancerMission({ cle: h ? "hist" : "job", nom: v.nom, i: v.i, job: v.job, rejeu: h && H.n !== v.i, sid: v.sid, seed: v.seed, temps: v.temps, et, creer: m => { m.base = k; return et.slice(k).map(etape); } }); };
-      h ? scene2(M[v.i][1], pt(et[0][1] || "p"), go) : go();
+        lancerMission({ invite: true, cle: h ? "hist" : "job", nom: v.nom, i: v.i, job: v.job, rejeu: h && H.n !== v.i, sid: v.sid, seed: v.seed, temps: v.temps, et, creer: m => { m.base = k; return et.slice(k).map(etape); } }); };
+      h ? scene2(M[v.i][1], pt(depart(v.i)), go) : go();
     } };
   const ou = ouvrir; ouvrir = function (titre, liste, ...r) { return ou(titre, titre.startsWith("Menu ·") ? [["💼 Métiers", metiers], ["📖 Histoire " + H.n + "/" + M.length, menuHistoire, false, "background:#8c2f39;font-size:18px"], ...liste] : liste, ...r); };
   const dn = donnees; donnees = () => ({ ...dn(), histoire: H });
@@ -6849,7 +6869,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
 // ============ PARTIE 22 : AIDE ============
 {
   const AIDE = {
-    "🎮 Contrôles": ["Tactile : joystick pour bouger, glisse l'écran pour regarder, bouton orange pour l'action du lieu.", "Clavier : ZQSD, Espace (saut/frein), F (véhicule), E (action), Maj (sprint/nitro), Tab (armes), P (menu), M (carte).", "Dérapage : à vive allure, tourne en tenant FREIN (Espace). Plus il dure, plus il rapporte (200 $ max), sans choc.", "Les chocs abîment l'avant, l'arrière ou un côté. Très abîmée, la voiture perd de la vitesse ou tire d'un côté : répare au garage.", "Voiture : H klaxon, J/L clignotants, I warning, U feux de route, O portes, Y coffre."],
+    "🎮 Contrôles": ["Tactile : joystick pour bouger, glisse l'écran pour regarder, bouton orange pour l'action du lieu.", "Clavier : ZQSD, Espace (saut/frein), F (véhicule), E (action), Maj (sprint/nitro), Tab (armes), P (menu), M (carte).", "Dérapage : à vive allure, tourne en tenant FREIN (Espace). Plus il dure, plus il rapporte (200 $ max), sans choc.", "Les chocs abîment l'avant, l'arrière ou un côté. Très abîmée, la voiture perd de la vitesse ou tire d'un côté : répare au garage.", "Manette : sticks pour bouger et regarder, RT tirer/accélérer, LT reculer, A saut/frein, B tirer en voiture, X action, Y véhicule, RB sprint/nitro, LB arme, Start menu, Select carte. Menus : croix, A valider, B fermer.", "Voiture : H klaxon, J/L clignotants, I warning, U feux de route, O portes, Y coffre."],
     "💰 Argent et niveaux": ["Gagne avec les missions, métiers, l'histoire, les coffres, les DAB, la pêche et les défis.", "Gagner de l'argent donne de l'XP ; chaque niveau et succès rapporte une prime. La banque protège ton argent de l'amende."],
     "📖 Histoire": ["Menu → Histoire. Suis le repère jaune et le texte en haut.", "Après un échec, reprends au dernier point. Les missions finies peuvent être rejouées.", "SABOTER/POSER : reste à pied sur le point et tape vite le bouton.", "Poursuite : détruis le véhicule avec tirs ou chocs. Tes choix changent la fin."],
     "🎯 Missions": ["Menu → Missions : suis le repère avant la fin du chrono.", "Pompier : prends le camion, va au feu, descends, vise et maintiens TIRER.", "Ambulance : arrête-toi près du patient, descends, tape SOIGNER, remonte et va à l'hôpital.", "Dépannage : ACCROCHER la voiture derrière la dépanneuse puis va au garage."],
@@ -6862,7 +6882,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     "🎣 Pêche": ["En bateau au large : PÊCHER, FERRER quand ça mord, tape pour remonter. Vente au port."],
     "🏠 Maisons et objets": ["Achète une maison sur sa case rose : dormir soigne, le PC sauvegarde, meubles au magasin.", "Commerces et centre commercial : objets dans le Sac. Hôpital pour te soigner."],
     "🎡 Loisirs": ["Fête foraine dès 19 h, métro et bus pour voyager, animaux à caresser, étoiles secrètes."],
-    "🌐 Multijoueur": ["Missions à plusieurs : en ligne, lance une mission d'histoire, de métier ou d'événement ; les autres reçoivent une invitation. Ennemis, objets et sabotages sont communs, et chacun touche la récompense.", "Menu → En ligne : serveur ou partie entre amis.", "Amis : statut, invitation, dernière connexion, messages.", "Serveur → Joueurs : expulser, bannir, historique (selon tes droits).", "Activités : course avec mise et fourgon blindé à percer."]
+    "🌐 Multijoueur": ["Missions à plusieurs : en ligne, lance une mission : tu es téléporté au départ et les joueurs de la partie reçoivent une invitation à droite (mission d'histoire débloquée requise). Entrée (ou croix haut à la manette) accepte. Ennemis, objets et sabotages sont communs, et chacun touche la récompense.", "Menu → En ligne : serveur ou partie entre amis.", "Amis : statut, invitation, dernière connexion, messages.", "Serveur → Joueurs : expulser, bannir, historique (selon tes droits).", "Activités : course avec mise et fourgon blindé à percer."]
   };
   const ui = document.createElement("div"); ui.style.cssText = "position:fixed;inset:0;z-index:30;display:none;flex-direction:column;align-items:center;gap:8px;overflow:auto;padding:16px;background:#0b1526f5";
   const bt = document.createElement("button"); bt.className = "mini"; bt.textContent = "❓"; bt.style.cssText = "right:calc(min(140px,28vh) + 22px);z-index:29;font-size:18px";
@@ -7047,6 +7067,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
       objs = Array.from({ length: 25 }, (_, i) => F.pris.includes(i) ? null : objet(i)); }
     message(NOMS[S] + " est arrivé !");
   }
+  window.fete = () => MIS[S] ? menuFete : null;
   const maj = () => { const n = force === "auto" ? dateS() : force; if (n !== S) changer(n); };
   // ---- Missions spéciales (étapes de l'histoire réutilisées) ----
   const x = () => [2 + Math.random() * 11 | 0, 2 + Math.random() * 11 | 0];
@@ -7062,7 +7083,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   };
   function menuFete() {
     const L = [[ICO[S].join(" ") + " : " + F.pris.length + "/25 (150 $ pièce, collection : +10000 $)"], ["Missions spéciales"],
-      ...(MIS[S] || []).map(([nom, gain, f]) => [nom + " : " + gain + " $", () => { if (dedans) quitterMaison(); if (mission) finMission(false); CONFIG.gainsMissions.job = gain; const et = f(); lancerMission({ cle: "job", nom, temps: 260, et, creer: () => et.map(window.etape) }); }])];
+      ...(MIS[S] || []).map(([nom, gain, f]) => [nom + " : " + gain + " $", () => { if (dedans) quitterMaison(); if (mission) finMission(false); CONFIG.gainsMissions.job = gain; const et = f(); if (!window.coopH.tp(et[0][1])) return; lancerMission({ cle: "job", nom, temps: 260, et, creer: () => et.map(window.etape) }); }])];
     ouvrir(NOMS[S], L, false, menuPrincipal);
   }
   const ou = ouvrir; ouvrir = function (titre, liste, ...r) {
@@ -7311,18 +7332,31 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
 
 // ============ PARTIE 29 : HISTOIRE ET MÉTIERS À PLUSIEURS ============
 {
-  let E = null, canal = null, equipe = true;            // E : mission d'équipe connue
+  let E = null, canal = null;                           // E : mission d'équipe connue
+  const PT = { x: rue(6) + 9, z: rue(6) + 9 }, ici = () => !dedans && dist(joueur.pos, PT) < 14;
+  { const m = new THREE.Mesh(balise.geometry, new THREE.MeshBasicMaterial({ color: 0x00ffcc, transparent: true, opacity: .22, side: THREE.DoubleSide, depthWrite: false })); m.scale.set(2.6, .5, 2.6); m.position.set(PT.x, 7.5, PT.z); scene.add(m);
+    boite(scene, 12, .08, 12, 0x00b894, PT.x, .1, PT.z); enseigne("ÉQUIPE", PT.x, PT.z, 9); }
+  DEST.push(["👥 Équipe", PT]); const li = lieux; lieux = () => [...li(), [PT, "👥", "#00ffcc"]];
+  const attendre = () => { if (!E) return; E.att = performance.now() + 180000; if (!ici()) { gps = { x: PT.x, z: PT.z }; message("👥 Va au point ÉQUIPE (GPS) pour rejoindre"); } };
+  const presents = () => lieux().filter(l => l[2] === "#00ffcc" && l[1] !== "👥" && dist(l[0], PT) < 14).length + 1;
+  const hub = () => ouvrir("👥 Point d'équipe · " + presents() + " joueur(s) ici", [["Attends tes amis dans la zone verte, puis choisis :"],
+    ["📖 Histoire", () => [...el("pan").querySelectorAll("button")].length && window.histoire()], ["💼 Métiers", () => window.metiers()], ...(window.fete?.() ? [["🎉 Événement", window.fete()]] : [])]);
+  const cxE = contexte; contexte = function () { return window.enLigne() && !joueur.voiture && !mission && !(E?.att > performance.now()) && ici() ? ["ÉQUIPE", hub] : cxE(); };
+  const gcE = gererCiel; gererCiel = function (dt) {
+    gcE(dt); if (!E?.att) return;
+    if (performance.now() > E.att) E.att = 0;
+    else if (!mission && !pause && !mortActive && ici()) { E.att = 0; gps = null; window.coopH.rejoindre(E.v, () => E.k); }
+  };
   const env = p => window.reseau?.canal()?.send({ type: "broadcast", event: "coop", payload: { ...p, n: window.reseau.moi().n } });
   const nouvelle = v => ({ v, sid: v.sid, k: v.k, faits: new Set(), taps: 0, vu: performance.now() });
-  const rejoindre = () => { if (E) window.coopH.rejoindre(E.v, () => E.k); };
-  function recu(d) {
+    function recu(d) {
     if (!d || typeof d.sid !== "number") return;
     const nom = String(d.n).slice(0, 16);
     if (d.t === "inv") {
       if (mission?.def.sid === d.sid || !d.v || !(Number.isInteger(d.v.i) || Array.isArray(d.v.et))) return;
       E = nouvelle({ ...d.v, sid: d.sid, gain: Math.max(0, Math.min(10000, d.v.gain | 0)), temps: 300, nom: String(d.v.nom).slice(0, 40) });
-      const rep = () => ouvrir("👥 " + nom + " : " + E.v.nom, [["✔ Rejoindre (" + E.v.gain + " $)", rejoindre], ["✖ Refuser", fermer]]);
-      message("👥 " + nom + " t'invite en mission (menu)"); if (!pause && !mortActive) rep(); return;
+      if (E.v.i !== undefined && !window.coopH.debloque(E.v.i)) { E = null; return message("🔒 " + nom + " lance la mission " + (d.v.i + 1) + " : pas encore débloquée"); }
+      window.proposer("👥 " + nom + " : " + E.v.nom, "✔ Rejoindre (+" + E.v.gain + " $)", () => { if (E) window.coopH.rejoindre(E.v, () => E.k); }); return;
     }
     if (!E || E.sid !== d.sid) return;
     E.vu = performance.now();
@@ -7332,7 +7366,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   }
   setInterval(() => { const c = window.reseau?.canal(); if (!c || c === canal) return; canal = c; c.on("broadcast", { event: "coop" }, ({ payload }) => recu(payload)); }, 500);
   const lm = lancerMission; lancerMission = function (def) {
-    if (!["hist", "job"].includes(def.cle) || def.sid || !equipe || !window.enLigne()) return lm(def);
+    if (!["hist", "job"].includes(def.cle) || def.sid || !window.enLigne()) return lm(def);
     def.sid = Date.now(); def.seed = def.sid % 100000;
     const creer = def.creer; def.creer = m => { const a = Math.random; let g = def.seed; Math.random = () => (g = (g * 9301 + 49297) % 233280) / 233280; try { return creer(m); } finally { Math.random = a; } };
     lm(def); if (!mission) return;
@@ -7367,11 +7401,72 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   };
   const ou = ouvrir; ouvrir = function (titre, liste, ...r) {
     if (window.enLigne()) {
-      if (titre.startsWith("💼") || titre.startsWith("📖")) liste = [["👥 Inviter l'équipe : " + (equipe ? "✔" : "✖"), () => { equipe = !equipe; fermer(); message("Missions " + (equipe ? "à plusieurs" : "en solo")); }], ...liste];
-      if (titre.startsWith("Menu ·") && E && !mission && performance.now() - E.vu < 600000) liste = [["👥 Rejoindre : " + E.v.nom, rejoindre, false, "background:#2bb34a"], ...liste];
+      if (titre.startsWith("Menu ·") && E && !mission && performance.now() - E.vu < 600000) liste = [["👥 Rejoindre : " + E.v.nom, () => { fermer(); window.coopH.rejoindre(E.v, () => E.k); }, false, "background:#2bb34a"], ...liste];
     }
     return ou(titre, liste, ...r);
   };
+}
+
+// ============ PARTIE 30 : MANETTE, ZOOM DU NAVIGATEUR ============
+{
+  // téléphone : pincement et double appui du navigateur bloqués (iOS ignore la balise viewport)
+  for (const n of ["gesturestart", "gesturechange", "dblclick"]) document.addEventListener(n, e => e.preventDefault(), { passive: false });
+  document.addEventListener("touchmove", e => { if (e.touches.length > 1 && e.cancelable) e.preventDefault(); }, { passive: false });
+  const st = document.createElement("style"); st.textContent = "html,body,button{touch-action:manipulation}body,canvas,.btn,#joy{touch-action:none}.foc{outline:4px solid #ffd23f!important;outline-offset:2px}"; document.head.append(st);
+  let avant = [], t0 = 0, foc = null, nav = 0, actif = false;
+  const menuOuvert = () => {
+    if (!pause && el("start").style.display === "none" && !mortActive) return null;
+    return [...document.body.children].filter(d => d.tagName === "DIV" && d.querySelector("button") && getComputedStyle(d).display !== "none" && +getComputedStyle(d).zIndex >= 7)
+      .sort((a, b) => getComputedStyle(b).zIndex - getComputedStyle(a).zIndex)[0] || null;
+  };
+  const zone = v => Math.abs(v) < .18 ? 0 : v;
+  function lire(t) {
+    let manettes;                                       // certains aperçus interdisent la manette : on arrête sans erreur
+    try { manettes = navigator.getGamepads?.() || []; } catch (_) { return console.warn("Manette bloquée par cette page"); }
+    requestAnimationFrame(lire);
+    const dt = Math.min(.05, (t - t0) / 1000); t0 = t;
+    const g = [...manettes].find(x => x?.connected); if (!g) return;
+    const b = g.buttons.map(x => x.value), on = i => b[i] > .4, neuf = i => on(i) && !(avant[i] > .4), [lx, ly, rx, ry] = [0, 1, 2, 3].map(i => zone(g.axes[i] || 0));
+    const m = menuOuvert();
+    if (m) {
+      const l = [...m.querySelectorAll("button")].filter(x => !x.disabled && x.offsetParent);
+      const pas = neuf(13) || neuf(15) ? 1 : neuf(12) || neuf(14) ? -1 : Math.abs(ly) > .6 && t > nav ? Math.sign(ly) : 0;
+      if (!l.includes(foc)) { foc?.classList.remove("foc"); foc = l[0]; foc?.classList.add("foc"); }
+      else if (pas) { nav = t + 220; foc.classList.remove("foc"); foc = l[(l.indexOf(foc) + pas + l.length) % l.length]; foc.classList.add("foc"); foc.scrollIntoView({ block: "nearest" }); }
+      if (neuf(0)) foc?.click();
+      if (neuf(1) || neuf(9)) (l.find(x => /Fermer|Retour/.test(x.textContent)) || { click() {} }).click();
+      avant = b; return;
+    }
+    if (foc) { foc.classList.remove("foc"); foc = null; }
+    if (!lancement) { avant = b; return; }
+    const v = joueur.voiture, y = v && !v.vol ? Math.max(-1, Math.min(1, ly + b[6] - b[7])) : ly;
+    if (lx || y) { joy.x = lx; joy.y = y; actif = true; } else if (actif) { joy.x = joy.y = 0; actif = false; }
+    if (rx || ry) { camYaw -= rx * 2.8 * dt; camPitch = Math.max(.1, Math.min(1.2, camPitch + ry * 1.6 * dt)); dernierRegard = temps; }
+    const tient = (i, f) => { if (on(i) !== (avant[i] > .4)) f(on(i)); };      // ne touche aux commandes qu'au changement
+    tient(0, x => touches.Space = x); tient(5, x => touches.ShiftLeft = x); tient(10, x => touches.KeyH = x);
+    tient(v ? 1 : 7, x => { entree.tir = x; if (x) entree.appui = true; });
+    if (neuf(12)) document.querySelector(".prop button")?.click(); if (neuf(2)) contexte()?.[1](); if (neuf(3)) basculerVoiture(); if (neuf(4)) changerArme(); if (neuf(9)) menuPrincipal(); if (neuf(8)) carte();
+    avant = b;
+  }
+  requestAnimationFrame(lire);
+  addEventListener("gamepadconnected", () => message("🎮 Manette connectée"));
+}
+
+// ============ PARTIE 31 : CARTE DE PROPOSITION À DROITE ============
+{
+  let d = null, fin = 0;
+  const oter = () => { d?.remove(); d = null; clearTimeout(fin); };
+  window.proposer = (titre, texte, action) => {
+    oter(); d = document.createElement("div"); d.className = "prop";
+    d.style.cssText = "position:fixed;right:10px;top:42%;width:min(230px,46vw);padding:10px;border-radius:14px;background:#13233af2;border:2px solid #ffd23f;font-weight:700;text-align:center;z-index:6";
+    d.textContent = titre;
+    for (const [t, f, c] of [[texte, action, "#2bb34a"], ["✖ Plus tard", null, "#24385a"]]) {
+      const b = document.createElement("button"); b.textContent = t; b.style.cssText = "display:block;width:100%;margin-top:8px;padding:10px;border-radius:10px;border:2px solid #fff;color:#fff;font-weight:700;background:" + c;
+      b.onclick = () => { if (f && (mortActive || fondu)) return; oter(); f?.(); }; d.append(b);
+    }
+    document.body.append(d); fin = setTimeout(oter, 60000); ton("interface", 700, .15, "triangle", .2, 1100);
+  };
+  addEventListener("keydown", e => { if (e.code === "Enter" && d && !pause && !e.repeat && e.target.tagName !== "INPUT") d.querySelector("button").click(); });
 }
 
 Math.random = alea0;
