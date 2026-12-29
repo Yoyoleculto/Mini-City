@@ -7821,6 +7821,155 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
 }
 
 Math.random = alea0;
+// ============ PARTIE 36 : RENDU RÉALISTE (textures PBR, reflets, ciel, formes arrondies) ============
+rendu36: {
+  const mobile = matchMedia("(pointer:coarse)").matches;
+  let mode = mobile ? "tex" : "pbr";
+  try { mode = localStorage.getItem("minicity_rendu") || mode; } catch (_) {}
+  const NOMS = { pbr: "Réaliste (PC)", tex: "Textures (mobile)", non: "Classique" };
+  const ou = ouvrir; ouvrir = function (titre, liste, ...r) {
+    if (titre.startsWith("Menu ·")) liste = [...liste, ["✨ Rendu : " + NOMS[mode], () => ouvrir("✨ Rendu", [...Object.keys(NOMS).map(k => [(k === mode ? "✔ " : "") + NOMS[k], () => {
+      try { localStorage.setItem("minicity_rendu", k); } catch (_) {} sauver(); fermer(); message("Appliqué au prochain lancement"); }]), ["Sauvegarde puis recharge la page"]], false, menuPrincipal)]];
+    return ou(titre, liste, ...r);
+  };
+  if (mode === "non") break rendu36;
+
+  // ---- Textures générées : R = teinte, G/B = relief (normal map), A = rugosité ----
+  const S = mobile ? 128 : 256;
+  const hash = (x, y) => { const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return n - Math.floor(n); };
+  const bruit2 = (u, v, f) => { const x = u * f, y = v * f, i = x | 0, j = y | 0, a = x - i, b = y - j, h = (p, q) => hash(p % f, q % f);
+    return (h(i, j) * (1 - a) + h(i + 1, j) * a) * (1 - b) + (h(i, j + 1) * (1 - a) + h(i + 1, j + 1) * a) * b; };
+  const joint = (x, e) => (x - Math.floor(x)) < e;
+  const TYPES = {   // [mètres par motif, force du relief, fn(u,v) -> [teinte, hauteur, rugosité]]
+    asphalte: [5, 1.2, (u, v) => { const g = hash(u * S | 0, v * S | 0), t = bruit2(u, v, 6); return [.82 + g * .3 + t * .12, g, .92 - t * .25]; }],
+    dalle: [4, 2, (u, v) => { const j = joint(u * 4, .03) || joint(v * 4, .03), t = bruit2(u, v, 32); return [j ? .66 : .93 + t * .1 + hash(u * 4 | 0, v * 4 | 0) * .08, j ? 0 : .8 + t * .2, .85]; }],
+    brique: [3, 2.5, (u, v) => { const r = v * 12 | 0, x = u * 6 + (r % 2) * .5, j = joint(v * 12, .12) || joint(x, .06), t = bruit2(u, v, 48); return [j ? 1.2 : .78 + hash((x | 0) % 6, r) * .28 + t * .12, j ? 0 : .8 + t * .2, j ? 1 : .8]; }],
+    beton: [4, 1, (u, v) => { const t = bruit2(u, v, 8), g = bruit2(u, v, 64); return [.88 + t * .14 + g * .08 - (joint(v * 2, .012) ? .2 : 0), g, .88]; }],
+    tuile: [2.4, 2.5, (u, v) => { const r = v * 8 | 0, x = u * 8 + (r % 2) * .5, h = v * 8 - r, a = Math.sin((x % 1) * Math.PI); return [.72 + h * .3 + hash((x | 0) % 8, r) * .15, h * .6 + a * .4, .65]; }],
+    herbe: [4, 1.5, (u, v) => { const g = hash(u * S | 0, v * S | 0), t = bruit2(u, v, 7); return [.72 + g * .35 + t * .25, g, 1]; }],
+    sable: [6, 1, (u, v) => { const g = hash(u * S | 0, v * S | 0), t = bruit2(u, v, 5), o = Math.sin((u * 12 + t) * 6.283) * .5 + .5; return [.9 + g * .12 + t * .08, o * .7 + g * .3, 1]; }],
+    verre: [3, 0, (u, v) => [joint(u * 2, .04) ? 1.5 : .9 + bruit2(u, v, 3) * .25, 0, .08]]
+  };
+  const COUL = {
+    asphalte: [0x444a55, 0x555b66, 0x23262d], dalle: [0xb9b6ae, 0xd8d4cb, 0xd9c9a3], brique: [0xc9826a, 0xb5654f, 0xb5653f],
+    beton: [0xe6d9c3, 0xd8bd9f, 0xe9e4d8, 0xb9c2ca, 0xd9c9a0, 0xa88a74, 0xf4efe4, 0xd9d2c3, 0xcfc7b8, 0x6c757d, 0x8d99ae, 0xf1e3d3, 0x6b6f78],
+    tuile: [0x4a4f5a, 0x5a3d31, 0x3b3f47, 0x6a4a3c], herbe: [0x5cae4f, 0x66b95a], sable: [0xe8d9a0], verre: [0x40566e, 0x8ecae6, 0xa8dadc]
+  };
+  const tex = (d, n) => { const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter;
+    t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t; };
+  const neutre = tex(new Uint8Array([200, 128, 128, 220]), 1), U = {};
+  for (const k in TYPES) U[k] = { value: neutre };
+  function generer(k) {
+    const [, force, fn] = TYPES[k], d = new Uint8Array(S * S * 4), H = new Float32Array(S * S);
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const [a, h, r] = fn(x / S, y / S), i = y * S + x; H[i] = h; d[i * 4] = Math.min(255, a * 200); d[i * 4 + 3] = r * 255; }
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const i = y * S + x;
+      d[i * 4 + 1] = Math.max(0, Math.min(255, 128 + (H[i] - H[y * S + (x + 1) % S]) * force * 60));
+      d[i * 4 + 2] = Math.max(0, Math.min(255, 128 + (H[i] - H[(y + 1) % S * S + x]) * force * 60)); }
+    U[k].value = tex(d, S);
+  }
+  Object.keys(TYPES).forEach((k, i) => setTimeout(generer, 60 * i, k));        // chargement progressif
+
+  // ---- Environnement pour les reflets ----
+  const faces = [0, 1, 2, 3, 4, 5].map(f => { const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"), d = g.createLinearGradient(0, 0, 0, 64);
+    if (f === 2) g.fillStyle = "#5f9fe0"; else if (f === 3) g.fillStyle = "#4a4d55";
+    else { d.addColorStop(0, "#5f9fe0"); d.addColorStop(.48, "#dcefff"); d.addColorStop(.52, "#7b7a75"); d.addColorStop(1, "#4a4d55"); g.fillStyle = d; }
+    g.fillRect(0, 0, 64, 64); if (f < 2 || f > 3) { g.fillStyle = "#8b93a3"; for (let x = 0; x < 64; x += 9) g.fillRect(x, 32 - hash(x, f) * 14, 7, hash(x, f) * 14); } return c; });
+  const env = new THREE.CubeTexture(faces); env.needsUpdate = true;
+  const envPBR = mode === "pbr" ? new THREE.PMREMGenerator(renderer).fromCubemap(env).texture : null;
+
+  // ---- Matériaux du décor fixe (textures projetées en coordonnées monde : aucun UV nécessaire) ----
+  const cree = new Map(), refl = [];
+  function matiere(src, k) {
+    const cle = src.uuid + k; if (cree.has(cle)) return cree.get(cle);
+    const vitre = k === "verre", pbr = mode === "pbr";
+    const m = pbr ? new THREE.MeshStandardMaterial({ metalness: vitre ? .55 : 0, roughness: 1, envMap: vitre ? envPBR : null })
+      : new THREE.MeshPhongMaterial({ specular: vitre ? 0x999999 : 0x151515, shininess: vitre ? 90 : 12, envMap: vitre ? env : null, combine: THREE.MixOperation, reflectivity: .35 });
+    m.color = src.color; m.emissive = src.emissive; m.side = src.side;          // partagés : neige et fenêtres la nuit suivent
+    if (vitre) refl.push(m);
+    const e = (1 / TYPES[k][0]).toFixed(4);
+    m.onBeforeCompile = s => {
+      s.uniforms.tM = U[k];
+      s.vertexShader = "varying vec3 vP;varying vec3 vN;\n" + s.vertexShader.replace("#include <project_vertex>",
+        "#include <project_vertex>\nvP=(modelMatrix*vec4(transformed,1.)).xyz;vN=normalize(mat3(modelMatrix)*objectNormal);");
+      let f = "uniform sampler2D tM;varying vec3 vP;varying vec3 vN;\n" + s.fragmentShader;
+      f = f.replace("#include <map_fragment>", "vec3 an=abs(vN);bool haut=an.y>.5,cx=an.x>.5;vec2 uvM=(haut?vP.xz:cx?vP.zy:vP.xy)*" + e + ";vec4 tx=texture2D(tM,uvM);diffuseColor.rgb*=tx.r*1.275;")
+        .replace("#include <normal_fragment_maps>", "vec3 tA=haut||!cx?vec3(1,0,0):vec3(0,0,1),tB=haut?vec3(0,0,1):vec3(0,1,0);vec2 nt=tx.gb*2.-1.;normal=normalize(normal+(viewMatrix*vec4(tA*nt.x+tB*nt.y,0.)).xyz);");
+      f = f.replace("#include <roughnessmap_fragment>", "float roughnessFactor=roughness*tx.a;");
+      if (vitre) f = f.replace("#include <emissivemap_fragment>", "totalEmissiveRadiance*=step(.45,fract(sin(dot(floor(vP/vec3(2.,3.,2.)),vec3(12.9,78.2,37.7)))*43758.5));");
+      s.fragmentShader = f;
+    };
+    m.customProgramCacheKey = () => "mc36" + e + vitre;
+    cree.set(cle, m); return m;
+  }
+  const parCoul = new Map(); for (const k in COUL) COUL[k].forEach(c => parCoul.set(c, k));
+  for (const o of scene.children) if (o.isMesh && !o.isInstancedMesh && o.material.isMeshPhongMaterial && !o.material.transparent) {
+    const k = parCoul.get(o.material.color.getHex()); if (k) o.material = matiere(o.material, k);
+  }
+
+  // ---- Carrosseries métallisées et vitres ----
+  const peinture = m => { if (!m || m.envMap || !m.isMeshPhongMaterial) return; m.envMap = env; m.combine = THREE.MixOperation; m.reflectivity = .22; m.specular.setHex(0x666666); m.shininess = 70; m.needsUpdate = true; refl.push(m); };
+  [0xbfe3f5, 0xb8bec8].forEach(c => peinture(mat(c)));
+  setInterval(() => { for (const v of voitures) if (v.corps) peinture(v.corps.material); }, 1000);
+
+  // ---- Personnages arrondis (même structure : skins et animations inchangés) ----
+  const cyl = (a, b) => new THREE.CylinderGeometry(a, b, 1, mobile ? 8 : 12);
+  const membre = cyl(.58, .42), torse = cyl(.56, .45), tete = new THREE.SphereGeometry(.56, mobile ? 10 : 16, mobile ? 8 : 12);
+  function arrondir(g) {
+    const u = g.u; u.torse.geometry = torse; g.children[5].geometry = tete;
+    [...u.jambes, ...u.bras].forEach(p => p.children[0].geometry = membre);
+  }
+  scene.traverse(o => { if (o.u?.jambes) arrondir(o); });
+  const ch = creerHumain; creerHumain = function (c) { const g = ch(c); arrondir(g); return g; };
+
+  // ---- Arbres et lampadaires détaillés (toujours destructibles) ----
+  const bosse = r => { const g = new THREE.IcosahedronGeometry(r, mobile ? 0 : 1), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + .2 * Math.sin(x * 23 + y * 41 + z * 17); p.setXYZ(i, x * k, y * k, z * k); } g.computeVertexNormals(); return g; };
+  const feuille = bosse(.66), tronc = cyl(.4, .68).toNonIndexed(), sapin = new THREE.ConeGeometry(.68, 1.25, 9).toNonIndexed(), poteau = cyl(.4, .6).toNonIndexed();
+  for (const it of decors) for (const m of it.g.children) {
+    if (it.type === "arbre") { const h = m.material.color.getHex(); m.geometry = h === 0x6b4a2f ? tronc : h === 0x1f6b3a || h === 0x2a7a45 ? sapin : feuille; }
+    else if (m.scale.y > 2) m.geometry = poteau;
+  }
+  batir = function (k) {
+    const c = chunks[k], lots = new Map();
+    c.meshes.forEach(m => { scene.remove(m); m.geometry.dispose(); }); c.meshes = [];
+    for (const it of c.items) if (!it.mort) for (const m of it.g.children) {
+      m.updateMatrix(); const g = (m.geometry === cube ? cubeNI : m.geometry).clone().applyMatrix4(m.matrix);
+      const l = lots.get(m.material) || lots.set(m.material, { p: [], n: [] }).get(m.material);
+      l.p.push(...g.attributes.position.array); l.n.push(...g.attributes.normal.array); g.dispose();
+    }
+    lots.forEach((l, mt) => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute(l.p, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(l.n, 3));
+      const m = new THREE.Mesh(g, mt); m.castShadow = m.receiveShadow = true; scene.add(m); c.meshes.push(m);
+    });
+  };
+  const file = Object.keys(chunks); (function lot() { file.splice(0, 8).forEach(batir); if (file.length) setTimeout(lot, 16); })();
+
+  // ---- Ciel : dégradé, soleil, nuages mobiles, étoiles ----
+  const su = { haut: { value: new THREE.Color() }, bas: { value: scene.fog.color }, sol: { value: new THREE.Vector3(0, 1, 0) }, t: { value: 0 }, couv: { value: 0 }, nuit: { value: 0 } };
+  const ciel = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 12), new THREE.ShaderMaterial({ uniforms: su, side: THREE.BackSide, depthWrite: false, fog: false,
+    vertexShader: "varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+    fragmentShader: `uniform vec3 haut,bas,sol;uniform float t,couv,nuit;varying vec3 d;
+float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
+void main(){vec3 v=normalize(d);float y=max(v.y,0.);vec3 c=mix(bas,haut,pow(y,.55));
+float s=max(dot(v,sol),0.);c+=vec3(1.,.85,.55)*(pow(s,900.)*2.+pow(s,12.)*.25)*(1.-nuit)*(1.-couv);
+c+=step(.997,h(floor(v.xz/(y+.2)*220.)))*nuit*(1.-couv)*y;
+vec2 p=v.xz/(y+.12)*1.6+t*.012;float f=n(p)*.55+n(p*2.3)*.3+n(p*5.1)*.15;
+float a=smoothstep(.62-couv*.35,.85-couv*.2,f)*smoothstep(0.,.18,y);
+c=mix(c,mix(vec3(1.),bas,couv*.6)*(1.-nuit*.82),a*.85);gl_FragColor=vec4(c,1.);}` }));
+  ciel.renderOrder = -1; ciel.frustumCulled = false; scene.add(ciel);
+  let tr = 0;
+  const cs = cameraSuivi; cameraSuivi = function (dt) {
+    cs(dt);
+    ciel.visible = !dedans; ciel.position.copy(camera.position); ciel.scale.setScalar(camera.far * .9);
+    const nuit = Math.max(0, Math.min(1, fenetres[0].emissive.r / .9));
+    su.nuit.value = nuit; su.couv.value = amb.gris; su.t.value = temps; su.sol.value.copy(soleil.position).sub(soleil.target.position).normalize();
+    su.haut.value.copy(scene.fog.color).multiplyScalar(.55).lerp(cTmp.setHex(0x1f5fc4), .5 * (1 - nuit) * (1 - amb.gris));
+    if ((tr -= dt) <= 0) { tr = 1; for (const m of refl) if (m.isMeshStandardMaterial) m.envMapIntensity = 1 - .8 * nuit; else m.reflectivity = .25 * (1 - .75 * nuit); }
+  };
+}
+
 afficherParties();
 requestAnimationFrame(boucle);
 </script>
