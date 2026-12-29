@@ -6492,7 +6492,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   };
   const cx = contexte; contexte = function () {
     const v = joueur.voiture;
-    return !dedans && v && dist(v.pos, Z) < 7 && v.pos.y < 2 ? ["TUNING", entrer] : cx();
+    return !dedans && v && dist(v.pos, Z) < 7 && v.pos.y < 2 ? ["TUNING", entrerAtelier] : cx();
   };
   // ---- Conservation : garage, hangars, sauvegarde ----
   const ss = spawnSlot; spawnSlot = function (i, p, z) { const v = ss(i, p, z); v.tu = p.tu || parking[i]?.tu; return v; };
@@ -6831,7 +6831,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
   }
   const fe = fermer; fermer = function () { stop(); fe(); };
   // ---- Intérieurs ----
-  function entrer(S) {
+  function entrerSalle(S) {
     if (chaleur && calme < 2) return message("Impossible : la police te voit !");
     dedans = { nom: S.nom, taille: S.t, type: 0, soin: 0, zone: S.zone, salle: [] }; interieur.clear();
     const t = S.t, b = (l, h, p, c, x, y, z) => boite(interieur, l, h, p, c, PIECE + x, y, z);
@@ -6873,7 +6873,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
       return q ? [q.label, q.f] : p.z < 5 - dedans.taille && Math.abs(x) < 4 ? ["SORTIR", quitterMaison] : null;
     }
     const S = !dedans && !joueur.voiture && SALLES.find(S => dist(p, S.zone) < 4.5);
-    return S ? ["ENTRER : " + S.nom, () => entrer(S)] : cx();
+    return S ? ["ENTRER : " + S.nom, () => entrerSalle(S)] : cx();
   };
   // ---- Lance à incendie : pas de tir pendant l'arrosage ----
   const tj = tirJoueur; tirJoueur = function () { if (!(window.lance > temps)) tj(); };
@@ -7953,8 +7953,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
 
             D.pince = 0;
 
-            // Gains divisés par 10
-            const g = [60, 30, 20][o.k] + (Math.random() * 15 | 0);
+            const g = [120, 60, 40][o.k] + (Math.random() * 30 | 0);
 
             D.butin += g;
 
