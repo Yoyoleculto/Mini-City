@@ -3061,6 +3061,10 @@ const POISSONS = [   // prix au kg, p = poids min/max, r = rareté, f = force
   { k: "sardine", nom: "Sardine", prix: 20, p: [0.1, 0.3], r: 40, f: 0.5 }, { k: "maquereau", nom: "Maquereau", prix: 30, p: [0.4, 1.2], r: 28, f: 0.8 },
   { k: "dorade", nom: "Dorade", prix: 14, p: [1, 3.5], r: 16, f: 1 }, { k: "thon", nom: "Thon", prix: 15, p: [10, 60], r: 8, f: 1.6 },
   { k: "espadon", nom: "Espadon", prix: 7, p: [40, 120], r: 3, f: 2 }, { k: "requin", nom: "Requin", prix: 14, p: [80, 250], r: 1, f: 2.5 }];
+for (const [k, nom, prix, a, b, r, f] of [["anchois","Anchois",60,.03,.08,34,.4],["rouget","Rouget",35,.2,.8,20,.7],["mulet","Mulet",8,1,5,18,.9],
+  ["truite","Truite de mer",18,1,4,14,1],["bar","Bar",22,1,6,14,1.1],["sole","Sole",30,.3,2,14,.7],["globe","Poisson-globe",40,.5,3,9,.9],["clown","Poisson-clown",200,.1,.3,8,.6],
+  ["barracuda","Barracuda",16,5,25,7,1.5],["merou","Mérou",12,8,50,6,1.5],["raie","Raie",8,10,80,5,1.4],["lune","Poisson-lune",5,50,300,2,1.8],["marlin","Marlin",10,60,180,2,2.3],
+  ["dore","Poisson doré légendaire",800,1,4,.6,1.6]]) POISSONS.push({ k, nom, prix, p: [a, b], r, f });
 const CANNES = [{ nom: "Canne simple", prix: 0 }, { nom: "Canne carbone", prix: 5000 }, { nom: "Canne pro", prix: 30000 }];
 const valeurPoissons = () => POISSONS.reduce((s, f) => s + Math.round((PCH.stock[f.k]?.kg || 0)*f.prix), 0);
 function lancerPeche() {
@@ -3071,7 +3075,7 @@ function lancerPeche() {
 }
 function ferrer() {
   const v = pch.v, prof = Math.min(1, Math.max(0, -profil(v.pos.x, v.pos.z)/1.25));
-  const ws = POISSONS.map((f, i) => f.r*(i >= 3 ? 1 + prof*1.5 + PCH.canne*0.5 + (pch.appat ? 0.8 : 0) : 1));
+  const ws = POISSONS.map((f, i) => f.r*(f.r <= 8 ? 1 + prof*1.5 + PCH.canne*0.5 + (pch.appat ? 0.8 : 0) : 1));
   let x = Math.random()*ws.reduce((s, w) => s + w, 0), i = 0; while (i < ws.length - 1 && (x -= ws[i]) > 0) i++;
   const f = POISSONS[i];
   Object.assign(pch, { e: "combat", f, w: f.p[0] + (f.p[1] - f.p[0])*Math.random()**1.5, p: 25, tension: 35, surge: 1, flash: 0 });
@@ -6909,9 +6913,9 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     "🔧 Tuning": ["Zone rose sur la plage est, en véhicule.", "Jantes, autocollants, néon, aileron, vitres, phares, fumée, toit."],
     "🚓 Police et armée": ["Cache-toi (benne, buisson, planque) ou change de plaques au garage pour perdre tes étoiles.", "Rester immobile près d'un policier = arrestation. 6 étoiles : l'armée.", "Dès 2 étoiles : herses (pneus crevés, répare au garage) et chiens à pied. Sprinte, tire dessus ou monte en véhicule ; ils flairent aussi les cachettes.", "Dès 3 étoiles : barrages. Passe sur le côté ou fonce dans les barrières."],
     "🔫 Armes et banque": ["Armurerie pour acheter armes et munitions.", "Braquage : arme chargée, évite les lasers, perce le coffre, prends les sacs, rapporte-les à la planque."],
-    "🎣 Pêche": ["En bateau au large : PÊCHER, FERRER quand ça mord, tape pour remonter. Vente au port."],
+    "🎣 Pêche": ["En bateau au large : PÊCHER, FERRER quand ça mord, tape pour remonter. Vente au port.", "24 espèces : les rares mordent mieux au large, avec appâts et bonne canne."],
     "🏠 Maisons et objets": ["Achète une maison sur sa case rose : dormir soigne, le PC sauvegarde, meubles au magasin.", "Commerces et centre commercial : objets dans le Sac. Hôpital pour te soigner."],
-    "🎡 Loisirs": ["Emotes : bouton 😀 (ou G). Mode photo : Menu → Photo (ou V), glisse pour tourner, puis Capturer.", "Plongée : rejoins la bouée 🤿 en bateau. MONTER/DESCENDRE, surveille l'oxygène, ramasse les trésors des épaves. Le sous-marin protège des requins.", "Fête foraine dès 19 h, métro et bus pour voyager, animaux à caresser, étoiles secrètes."],
+    "🎡 Loisirs": ["Emotes : bouton 😀 (ou G). Mode photo : Menu → Photo (ou V), glisse pour tourner, puis Capturer.", "Plongée : rejoins la bouée 🤿 en bateau. MONTER/DESCENDRE, surveille l'oxygène, ramasse les trésors des épaves. Le sous-marin protège des requins et va 2 fois plus vite.", "Fête foraine dès 19 h, métro et bus pour voyager, animaux à caresser, étoiles secrètes."],
     "🌐 Multijoueur": ["Missions à plusieurs : en ligne, lance une mission : tu es téléporté au départ et les joueurs de la partie reçoivent une invitation à droite (mission d'histoire débloquée requise). Entrée (ou croix haut à la manette) accepte. Ennemis, objets et sabotages sont communs, et chacun touche la récompense.", "Menu → En ligne : serveur ou partie entre amis.", "Amis : statut, invitation, dernière connexion, messages.", "Serveur → Joueurs : expulser, bannir, historique (selon tes droits).", "Activités : course avec mise et fourgon blindé à percer."]
   };
   const ui = document.createElement("div"); ui.style.cssText = "position:fixed;inset:0;z-index:30;display:none;flex-direction:column;align-items:center;gap:8px;overflow:auto;padding:16px;background:#0b1526f5";
@@ -7667,8 +7671,40 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     else { bulle(g, .55, 0xff9ec0, 0, .1, 0).scale.y = .35; bulle(g, .55, 0xffc4d8, 0, .5, -.3).scale.set(1, .25, 1); bulle(g, .22, 0xffffff, 0, .4, .1); }
     return g;
   }
+  // ---- Bancs de poissons : une géométrie et un seul objet dessiné par espèce ----
+  const BANCS = [   // corps, détail, longueur, hauteur, largeur, nombre
+    [0xff7a00,0xffffff,.8,.45,.25,14], [0x1e6fff,0xffd23f,1,.7,.2,12], [0xffe135,0x222222,.9,.9,.18,10], [0x8e44ad,0x4dd8ff,1.3,1.1,.22,7],
+    [0xc0392b,0xf4f4f4,1.1,.6,.3,9], [0xaab7c4,0x35507a,2.4,.8,.5,6], [0x7d8f6a,0x2f3d28,3,.5,.4,3], [0xd9b26f,0x6b4426,1.1,1,1,4],
+    [0x2ecc9a,0xff5fa2,1,.55,.25,12], [0x55606e,0xdfe6ea,2,.25,3.2,2]];
+  let bancs = null; const oF = new THREE.Object3D(), mF = new THREE.MeshLambertMaterial({ vertexColors: true });
+  function geoPoisson([c1, c2, L, H, W]) {
+    const P = [], N = [], K = [], col = new THREE.Color();
+    const add = (g, c, sx, sy, sz, x, y, z) => { g.scale(sx, sy, sz); g.translate(x, y, z); const n = g.index ? g.toNonIndexed() : g; col.setHex(c);
+      P.push(...n.attributes.position.array); N.push(...n.attributes.normal.array); for (let i = 0; i < n.attributes.position.count; i++) K.push(col.r, col.g, col.b); };
+    const boule = () => new THREE.SphereGeometry(1, 8, 6);
+    add(boule(), c1, W/2, H/2, L/2, 0, 0, 0);
+    for (const z of [.12, -.18]) { const k = Math.sqrt(1 - 4*z*z) * 1.05; add(boule(), c2, W/2*k, H/2*k, L*.05, 0, 0, z*L); }
+    add(new THREE.ConeGeometry(1, 1, 4).rotateX(Math.PI/2), c2, W*.12, H*.45, L*.38, 0, 0, -L*.62);
+    add(new THREE.ConeGeometry(1, 1, 4), c2, W*.08, H*.4, L*.18, 0, H*.55, -L*.05);
+    for (const e of [-1, 1]) add(boule(), 0x0a0a0a, .05, .05, .05, e*W*.36, H*.1, L*.34);
+    const g = new THREE.BufferGeometry();
+    [["position", P], ["normal", N], ["color", K]].forEach(([n, a]) => g.setAttribute(n, new THREE.Float32BufferAttribute(a, 3))); return g;
+  }
+  function nagerBancs() {
+    let e = 0;
+    for (const b of bancs) {
+      for (let i = 0; i < b.count; i++) {
+        const sens = e % 2 ? 1 : -1, a = sens * temps * (.12 + e % 4 * .05) + e * 2.3 + i * .13, R = 7 + e * 3.2 + (i % 3) * 1.2;
+        oF.position.set(PIECE + Math.sin(e * 4.1) * 8 + Math.sin(a) * R, 2 + (e * 3.7) % 14 + (i % 4) * .6 + Math.sin(temps * 2 + i) * .25, Math.cos(e * 2.7) * 8 + Math.cos(a) * R);
+        oF.rotation.y = a + sens * Math.PI/2 + Math.sin(temps * 8 + i) * .12; oF.updateMatrix(); b.setMatrixAt(i, oF.matrix);
+      }
+      b.instanceMatrix.needsUpdate = true; e++;
+    }
+  }
   function fond() {
-    interieur.clear(); const b = (l, h, p, c, x, y, z) => boite(interieur, l, h, p, c, PIECE + x, y, z);
+    interieur.clear();
+    bancs ||= BANCS.map(f => { const m = new THREE.InstancedMesh(geoPoisson(f), mF, f[5]); m.frustumCulled = false; return m; });
+    interieur.add(...bancs); const b = (l, h, p, c, x, y, z) => boite(interieur, l, h, p, c, PIECE + x, y, z);
     b(T * 2 + 20, .5, T * 2 + 20, 0xbfae7a, 0, -.25, 0);
     for (let i = 0; i < 40; i++) { const x = Math.sin(i * 7.3) * 40, z = Math.cos(i * 3.1) * 40; if (i % 3) b(.3, 2 + i % 4, .3, i % 2 ? 0x2f8a46 : 0x1f6b3a, x, 1 + (i % 4) / 2, z).rotation.z = Math.sin(i) * .25; else b(1.5 + i % 3, 1 + i % 2, 1.5, i % 2 ? 0x6b6f78 : 0xff6b8a, x, .6, z); }
     // galion
@@ -7684,7 +7720,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     const v = joueur.voiture, ret = { p: joueur.pos.clone(), v };
     if (v) { v.vitesse = 0; joueur.voiture = null; } fermer(); fond();
     dedans = { nom: "Océan", taille: T, type: 0, soin: 0, zone: BOUEE, plongee: true };
-    D = { ret, y: HAUT - 3, air: sub ? 240 : 60, butin: 0, objets: [], requins: [], pince: 0, mord: 0 };
+    D = { ret, px: PIECE, pz: 0, y: HAUT - 3, air: sub ? 240 : 60, butin: 0, objets: [], requins: [], pince: 0, mord: 0 };
     joueur.pos.set(PIECE, D.y, 0); joueur.vy = 0; mesh.visible = !sub; if (sub) { D.sm = sousMarin(); interieur.add(D.sm); }
     POS.forEach(([x, z], i) => { if (pris[i] > Date.now()) return; const k = i % 3, m = tresor(k); m.position.set(PIECE + x, 0, z); interieur.add(m); D.objets.push({ i, m, x, z, k }); });
     for (let k = 0; k < 3; k++) { const g = new THREE.Group(); bulle(g, .8, 0x6b7a8f, 0, 0, 0).scale.set(1, .9, 2.6); boite(g, .15, 1.1, .9, 0x6b7a8f, 0, .9, -.1); boite(g, .15, 1.4, .7, 0x56657a, 0, .2, -2.3); boite(g, 2.6, .15, .7, 0x56657a, 0, -.3, .2); boite(g, .7, .12, .2, 0xffffff, 0, -.35, 1.9); interieur.add(g); D.requins.push({ g, a: k * 2.1, x: 0, z: 0, fuite: 0 }); }
@@ -7701,7 +7737,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     if (D) {
       const x = joueur.pos.x - PIECE, o = D.objets.find(o => Math.hypot(x - o.x, joueur.pos.z - o.z) < 3 && D.y < 4);
       if (o) return [o.k === 0 ? "FORCER " + (3 - D.pince) : "RAMASSER", () => { if (o.k === 0 && ++D.pince < 3) return ton("impacts", 200, .15, "square", .2, 90);
-        D.pince = 0; const g = [600, 300, 200][o.k] + (Math.random() * 150 | 0); D.butin += g; pris[o.i] = Date.now() + 600000; interieur.remove(o.m); D.objets.splice(D.objets.indexOf(o), 1); ton("interface", 1300, .2, "triangle", .25, 1900); message("+" + g + " $"); }];
+        D.pince = 0; const g = [1800, 900, 600][o.k] + (Math.random() * 450 | 0); D.butin += g; pris[o.i] = Date.now() + 600000; interieur.remove(o.m); D.objets.splice(D.objets.indexOf(o), 1); ton("interface", 1300, .2, "triangle", .25, 1900); message("+" + g + " $"); }];
       return D.y > HAUT - 5 ? ["REMONTER", () => sortirEau()] : null;
     }
     const v = joueur.voiture; if (!dedans && (!v || v.bateau) && dist(joueur.pos, BOUEE) < 14) return ["PLONGER", menu];
@@ -7717,10 +7753,13 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     const p = joueur.pos;
     if (!pause) {
       const monte = entree.saut || sautTactile, bas = sautSprint || touches.ShiftLeft || touches.ShiftRight;
-      D.y = Math.max(sub ? 1.4 : 0, Math.min(HAUT, D.y + ((monte ? 7 : 0) - (bas ? 7 : 0) - (sub ? 0 : .6)) * dt));
-      D.air -= dt; if (!sub && D.y > HAUT - 1) D.air = Math.min(60, D.air + 25 * dt);
+      if (D.sm) { const l = T - .8;                  // sous-marin : 2x plus vite
+        p.x = Math.max(PIECE - l, Math.min(PIECE + l, 2 * p.x - D.px)); p.z = Math.max(-l, Math.min(l, 2 * p.z - D.pz)); }
+      D.px = p.x; D.pz = p.z; nagerBancs();
+      D.y = Math.max(D.sm ? 1.4 : 0, Math.min(HAUT, D.y + (D.sm ? (monte ? 14 : 0) - (bas ? 14 : 0) : (monte ? 7 : 0) - (bas ? 7 : 0) - .6) * dt));
+      D.air -= dt; if (!D.sm && D.y > HAUT - 1) D.air = Math.min(60, D.air + 25 * dt);
       for (const r of D.requins) {
-        const x = p.x - PIECE - r.x, z = p.z - r.z, d = Math.hypot(x, z), chasse = !sub && d < 14 && r.fuite <= 0;
+        const x = p.x - PIECE - r.x, z = p.z - r.z, d = Math.hypot(x, z), chasse = !D.sm && d < 14 && r.fuite <= 0;
         r.fuite -= dt; r.a = chasse ? Math.atan2(x, z) : r.a + dt * .25; const vit = chasse ? 5.5 : 4;
         r.x = Math.max(-T, Math.min(T, r.x + Math.sin(r.a) * vit * dt)); r.z = Math.max(-T, Math.min(T, r.z + Math.cos(r.a) * vit * dt));
         const y = chasse ? D.y + 1 : 6 + Math.sin(temps + r.a) * 3; r.g.position.set(PIECE + r.x, y, r.z); r.g.rotation.y = r.a + Math.sin(temps * 6) * .08;
@@ -8120,7 +8159,9 @@ c=mix(c,mix(vec3(1.),bas,couv*.6)*(1.-nuit*.82),a*.85);gl_FragColor=vec4(c,1.);}
   const DOME = profil([[-.5, -.5], [.5, -.5], [.35, .05], [.1, .42], [-.15, .5], [-.38, .2]]);
   const SERRE = profil([[-.5, -.5], [.5, -.5], [.18, .5], [-.32, .5]]);
   // c : caisse [l,h,L,y] · v : vitrage [l,h,L,y,z] · r : [rayon, essieu] · p : pièces [l,h,L,couleur,x,y,z] (-1 = peinture)
-  const paire = (l, h, L, c, x, y, z) => [[l, h, L, c, -x, y, z], [l, h, L, c, x, y, z]];
+  const paire = (l, h, L, c, x, y, z, a = 0) => [[l, h, L, c, -x, y, z, -a], [l, h, L, c, x, y, z, a]];
+  const paire2 = (r, e, c, x, y, z) => [[r, e, c, -x, y, z], [r, e, c, x, y, z]];
+  const DISQUE = new THREE.CylinderGeometry(.5, .5, 1, 12).rotateX(Math.PI / 2);
   const M = {
     s0: { nom: "Aurore GT", prix: 60000, st: { vitesse: 6, accel: 5, mani: 2 }, col: 0x0f5c4a, forme: FUSEAU, vf: SERRE,
       c: [2.4, .7, 5.3, .75], v: [1.9, .6, 1.8, 1.35, -1], r: [.5, 1.75],
@@ -8135,62 +8176,30 @@ c=mix(c,mix(vec3(1.),bas,couv*.6)*(1.-nuit*.82),a*.85);gl_FragColor=vec4(c,1.);}
       p: [[2, .06, .08, T, 0, .8, 2.5], [2.2, .06, .08, T, 0, .45, -2.5], ...paire(.05, .07, 4, T, 1.26, .42, 0), ...paire(.12, .42, 1.15, -1, 1.45, .68, -1.65),
         ...paire(.08, .35, .9, -1, .95, 1.15, -2), [1.6, .1, .5, N, 0, .3, -2.35]] },
     
-   s3: {
-     nom: "Porsche 911 GT3 RS",
-     prix: 350000,
-     st: { vitesse: 12, accel: 11, mani: 9 },
-     col: 0xff2020,
-     forme: FUSEAU,
-     vf: SERRE,
-     c: [2.5, .65, 4.8, .7],
-     v: [1.8, .7, 2.2, 1.3, -.1],
-     r: [.46, 1.6],
-     p: [
-       ...paire(.12, .18, 2, N, 1.25, .65, -.2),
-       [2.5, .12, .5, N, 0, 1.25, -2.35],
-       [2.1, .1, .12, N, 0, .85, 2.4],
-       ...paire(.08, .3, 1.2, C, 1.28, .55, -.5),
-       ...paire(.5, .12, .08, B, .7, .8, 2.4)
-     ]
-   },
+   // coupé allemand à moteur arrière : courbes, phares ronds, grand aileron suspendu
+   s3: { nom: "Falke RS9", prix: 350000, st: { vitesse: 12, accel: 11, mani: 9 }, col: 0xf4f4f4, r: [.48, 1.45],
+     forme: profil([[-.5,-.2],[-.42,-.5],[.42,-.5],[.5,-.2],[.46,.05],[.2,.28],[-.15,.4],[-.36,.5],[-.5,.35]]),
+     vf: profil([[-.5,-.5],[.5,-.5],[.22,.4],[0,.5],[-.15,.42]]), c: [2.35, .72, 4.6, .78], v: [1.75, .75, 2.5, 1.45, -.35],
+     p: [[1.5,.08,.6,-1,0,1.84,-.35], ...paire(.55,.22,1.1,-1,.85,.98,1.55), ...paire(.4,.03,.5,N,.35,.98,1.1), ...paire(.08,.75,.2,N,.65,1.5,-2),
+       [2.5,.08,.55,N,0,1.9,-2.05], ...paire(.08,.35,.65,0xff2020,1.27,1.88,-2.05), [2,.1,.08,R,0,.95,-2.32], [2.45,.07,.5,N,0,.42,2.15], ...paire(.05,.14,2.4,0xff2020,1.19,.55,0)],
+     o: [...paire2(.21,.2,B,.78,.92,2.15), ...paire2(.13,.2,C,.25,.55,-2.2)] },
 
-   s4: {
-     nom: "Lamborghini Huracán",
-     prix: 550000,
-     st: { vitesse: 14, accel: 13, mani: 10 },
-     col: 0x00d66b,
-     forme: CALE,
-     vf: DOME,
-     c: [2.55, .58, 4.9, .65],
-     v: [1.7, .65, 2.3, 1.2, -.1],
-     r: [.45, 1.65],
-     p: [
-       ...paire(.1, .2, 2.1, N, 1.27, .65, -.1),
-       ...paire(.08, .35, 1.1, N, 1.3, .65, -.6),
-       [2.7, .1, .5, N, 0, 1.5, -2.2],
-       [2.2, .08, .1, T, 0, .8, 2.45],
-       ...paire(.45, .1, .08, B, .75, .8, 2.35)
-     ]
-   },
+   // supercar italienne en coin : arêtes vives, feux en Y, lamelles moteur
+   s4: { nom: "Toro Furia", prix: 550000, st: { vitesse: 14, accel: 13, mani: 10 }, col: 0x8ee000, r: [.46, 1.6],
+     forme: profil([[-.5,-.5],[.44,-.5],[.5,-.38],[.12,.2],[-.2,.42],[-.5,.5]]),
+     vf: profil([[-.5,-.5],[.5,-.5],[.05,.5],[-.2,.5]]), c: [2.6, .7, 4.8, .7], v: [1.7, .65, 2.4, 1.12, -.3],
+     p: [...paire(.09,.07,.45,B,.8,.6,1.75), ...paire(.09,.07,.4,B,.68,.55,2.08,-.7), ...paire(.09,.07,.4,B,.92,.55,2.08,.7),
+       ...paire(.1,.35,1,N,1.31,.75,-.9), ...paire(.12,.1,.9,-1,1.3,1,-.9), [1.4,.06,.18,N,0,1.05,-1.55], [1.4,.06,.18,N,0,1.08,-1.9], [1.4,.06,.18,N,0,1.11,-2.25],
+       ...paire(.1,.3,.25,N,.95,1.15,-2.3), [2.7,.08,.4,N,0,1.3,-2.32], ...paire(.6,.07,.08,R,.8,.92,-2.43), [.55,.24,.12,C,0,.62,-2.42],
+       [2.7,.07,.5,N,0,.36,2.2], ...paire(.5,.16,.1,N,.7,.45,2.38)], o: [] },
 
-   s5: {
-     nom: "Ferrari F8 Tributo",
-     prix: 750000,
-     st: { vitesse: 15, accel: 15, mani: 12 },
-     col: 0xff2800,
-     forme: FUSEAU,
-     vf: DOME,
-     c: [2.5, .62, 4.9, .68],
-     v: [1.8, .7, 2.4, 1.25, .1],
-     r: [.44, 1.65],
-     p: [
-       ...paire(.12, .2, 2, N, 1.25, .65, -.2),
-       ...paire(.08, .35, 1.1, N, 1.28, .7, -.5),
-       [2.2, .08, .1, T, 0, .8, 2.45],
-       [2.4, .1, .5, N, 0, 1.45, -2.25],
-       ...paire(.5, .12, .08, B, .75, .8, 2.4)
-     ]
-   }
+   // berlinette italienne galbée : hanches larges, écopes, quatre feux ronds
+   s5: { nom: "Vento Rosso", prix: 750000, st: { vitesse: 15, accel: 15, mani: 12 }, col: 0xc40012, r: [.46, 1.6],
+     forme: profil([[-.5,-.15],[-.43,-.5],[.42,-.5],[.5,-.25],[.47,0],[.3,.22],[.08,.25],[-.2,.33],[-.38,.5],[-.5,.42]]),
+     vf: profil([[-.5,-.5],[.5,-.5],[.3,.1],[.12,.42],[-.08,.5],[-.3,.3]]), c: [2.45, .68, 4.9, .72], v: [1.65, .62, 2.2, 1.2, -.15],
+     p: [...paire(.3,.2,1.2,-1,1.1,1.02,-1.4), ...paire(.14,.07,.65,B,.92,.82,2,.28), [1.5,.22,.1,N,0,.55,2.42], [1.2,.04,.12,C,0,.55,2.44],
+       ...paire(.08,.32,.85,N,1.23,.78,-.7), ...paire(.14,.08,.9,-1,1.24,.99,-.75), [2.2,.08,.25,-1,0,1.09,-2.38], [1.7,.12,.45,N,0,.42,-2.15], [2.45,.06,.4,N,0,.4,2.18]],
+     o: [...paire2(.16,.1,R,.55,.9,-2.46), ...paire2(.16,.1,R,.95,.9,-2.46), ...paire2(.14,.25,C,.65,.52,-2.3)] }
 
   };
   function carrosser(v, f) {
@@ -8198,7 +8207,8 @@ c=mix(c,mix(vec3(1.),bas,couv*.6)*(1.-nuit*.82),a*.85);gl_FragColor=vec4(c,1.);}
     const [l, h, L, y] = f.c, [vl, vh, vL, vy, vz] = f.v, [r, e] = f.r;
     const corps = boite(m, l, h, L, 0xffffff, 0, y, 0); corps.geometry = f.forme; corps.material = corps.material.clone();
     boite(m, vl, vh, vL, 0xbfe3f5, 0, vy, vz).geometry = f.vf;
-    for (const [a, b, c, col, x, Y, z] of f.p) { const o = boite(m, a, b, c, col < 0 ? 0xffffff : col, x, Y, z); if (col < 0) o.material = corps.material; }
+    for (const [a, b, c, col, x, Y, z, ry] of f.p) { const o = boite(m, a, b, c, col < 0 ? 0xffffff : col, x, Y, z); if (ry) o.rotation.y = ry; if (col < 0) o.material = corps.material; }
+    for (const [ra, ep, col, x, Y, z] of f.o || []) boite(m, ra * 2, ra * 2, ep, col, x, Y, z).geometry = DISQUE;
     for (const s of [-1, 1]) {
       for (const z of [-e, e]) { boite(m, .45, r * 2, r * 2, N, s * l / 2, r, z); boite(m, .5, r * 1.2, r * 1.2, C, s * l / 2, r, z); }
       boite(m, .12, .14, .22, N, s * (l / 2 + .08), y + h / 2 + .12, vz + vL * .3);      // rétroviseurs
