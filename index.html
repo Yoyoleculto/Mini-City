@@ -6915,7 +6915,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     "🔧 Tuning": ["Zone rose sur la plage est, en véhicule.", "Jantes, autocollants, néon, aileron, vitres, phares, fumée, toit."],
     "🚓 Police et armée": ["Cache-toi (benne, buisson, planque) ou change de plaques au garage pour perdre tes étoiles.", "Rester immobile près d'un policier = arrestation. 6 étoiles : l'armée.", "Dès 2 étoiles : herses (pneus crevés, répare au garage) et chiens à pied. Sprinte, tire dessus ou monte en véhicule ; ils flairent aussi les cachettes.", "Dès 3 étoiles : barrages. Passe sur le côté ou fonce dans les barrières."],
     "🔫 Armes et banque": ["Armurerie pour acheter armes et munitions.", "Braquage : arme chargée, évite les lasers, perce le coffre, prends les sacs, rapporte-les à la planque."],
-    "🍔 Restaurant": ["Plage nord : achète un des 4 locaux (15 000 $). Menu → Entreprise pour les prix, le personnel et les factures.", "Embauche au moins un cuisinier et un serveur, ou cuisine toi-même (+30 %). Ouvert de 10h à 23h, factures à minuit.", "Perte impayée = dette (2 % par jour). À 10 000 $ : faillite. Paiement manuel : tu as 24 h de jeu, sinon la facture devient une dette. Améliorations : places, cuisine, décoration, publicité. En ligne, un ami peut travailler chez toi et touche son salaire."],
+    "🍔 Restaurant": ["Plage nord : achète un des 4 locaux (15 000 $). Menu → Entreprise pour les prix, le personnel et les factures.", "Embauche au moins un cuisinier et un serveur, ou cuisine toi-même (+30 %). Ouvert de 10h à 23h, factures à minuit.", "Perte impayée = dette (2 % par jour). À 10 000 $ : faillite. Paiement manuel : tu as 24 h de jeu, sinon la facture devient une dette. Améliorations : places, cuisine, décoration, publicité.", "Entre dans ta salle par la porte. Surveille l’hygiène, les avis et les événements (contrôle, panne, critique, braqueur).", "Ferme, garage et taxis (plage nord, côté ouest) : achète, embauche, encaisse chaque jour. En ligne, un ami peut travailler chez toi et touche son salaire."],
     "🎣 Pêche": ["En bateau au large : PÊCHER, FERRER quand ça mord, tape pour remonter. Vente au port.", "24 espèces : les rares mordent mieux au large, avec appâts et bonne canne."],
     "🏠 Maisons et objets": ["Achète une maison sur sa case rose : dormir soigne, le PC sauvegarde, meubles au magasin.", "Commerces et centre commercial : objets dans le Sac. Hôpital pour te soigner."],
     "🎡 Loisirs": ["Emotes : bouton 😀 (ou G). Mode photo : Menu → Photo (ou V), glisse pour tourner, puis Capturer.", "Plongée : rejoins la bouée 🤿 en bateau. MONTER/DESCENDRE, surveille l'oxygène, ramasse les trésors des épaves. Le sous-marin protège des requins et va 2 fois plus vite. Approche un poisson et tape HARPONNER (les gros demandent plusieurs coups), puis vends au port ; sans air tu perds la moitié.", "Fête foraine dès 19 h, métro et bus pour voyager, animaux à caresser, étoiles secrètes."],
@@ -8275,7 +8275,7 @@ c=mix(c,mix(vec3(1.),bas,couv*.6)*(1.-nuit*.82),a*.85);gl_FragColor=vec4(c,1.);}
   const up = k => R?.up?.[k] || 0;
   const jourVide = () => ({ ca: 0, mat: 0, plats: 0, servis: 0, perdus: 0, perso: 0 });
   const cours = j => { const o = {}; Object.keys(ING).forEach((k, i) => o[k] = +(ING[k][1] * (1 + .25 * Math.sin(j * 1.7 + i * 2.3))).toFixed(2)); o.elec = +(.3 * (1 + .3 * Math.sin(j * .9))).toFixed(2); return o; };
-  const cout = k => PLATS[k][2].reduce((s, i) => s + cours(R?.jour || 0)[i], 0);
+  let cout = k => PLATS[k][2].reduce((s, i) => s + cours(R?.jour || 0)[i], 0);
   const capacite = role => R.staff.filter(e => e.role === role).reduce((s, e) => s + EMP[e.niv][2], 0) * (1 + .2 * up('cuisine'));
   const lotPris = i => [...distants.values()].some(d => d.lot === i);
   const moi = () => window.reseau?.moi().de;
@@ -8419,7 +8419,7 @@ c=mix(c,mix(vec3(1.),bas,couv*.6)*(1.-nuit*.82),a*.85);gl_FragColor=vec4(c,1.);}
     if (!R) return ouvrir("🍔 Restaurants", [info(dette ? "Dette à rembourser avant de racheter : " + dette + " $" : "Achète un local sur la plage nord (GPS : Restaurants)"), ...(dette ? [["💳 Rembourser", rembourser]] : [])], false, menuPrincipal);
     ouvrir("🍔 " + R.nom + " · " + argent + " $", [info((R.ouvert ? "🟢 Ouvert (10h-23h)" : "🔴 Fermé") + " · ⭐ " + Math.round(R.rep) + "/100 · en attente : " + file.length + (dette ? " · dette " + dette + " $" : "")),
       [R.ouvert ? "Fermer le restaurant" : "Ouvrir le restaurant", () => { if (!R.ouvert && dette >= LIMITE) return message("Dette trop grande : rembourse d'abord"); R.ouvert = !R.ouvert; sauver(); menuResto(); }],
-      ["👨‍🍳 Cuisiner (+30 %)", () => dist(joueur.pos, LOTS[R.lot].porte) < 15 ? enCuisine() : message("Va au restaurant pour cuisiner")],
+      ["👨‍🍳 Cuisiner (+30 %)", () => dedans?.resto || dist(joueur.pos, LOTS[R.lot].porte) < 15 ? enCuisine() : message("Va au restaurant pour cuisiner")],
       { ligne: [["🏷 Prix", prix], ["👥 Personnel", personnel]] }, { ligne: [["📊 Ventes et factures", bilan], ["💳 Dette", rembourser, !dette]] }, ["⬆ Améliorer le restaurant", ameliorer],
       ["Paiement des factures : " + (R.auto === false ? "✋ MANUEL" : "🔁 AUTOMATIQUE"), () => { R.auto = R.auto === false; sauver(); menuResto(); }],
       ...(R.du ? [["💸 Payer la facture : " + R.du + " $ (avant minuit)", payerFacture, argent <= 0, "background:#c98a00"]] : []),
@@ -8465,6 +8465,117 @@ c=mix(c,mix(vec3(1.),bas,couv*.6)*(1.-nuit*.82),a*.85);gl_FragColor=vec4(c,1.);}
       const q = file[0]; if (q) q.num ||= id++;
       if (window.enLigne()) env({ t: "etat", lot: R ? R.lot : -1, q: q ? { num: q.num, plats: q.plats } : null }); }
   };
+  // ============ PARTIE 42 : SALLE, AVIS, ÉVÉNEMENTS, AUTRES ENTREPRISES ============
+  let refus = false, salle = null, voleur = null, E = {}, journee = 0;
+  const avis = t => { if (!R) return; (R.avis ||= []).unshift("J" + (R.jour + 1) + " · " + t); R.avis.length = Math.min(12, R.avis.length); };
+  // ---- Avis clients ----
+  const cm0 = commande; commande = function () { const c = cm0(); if (!c) { refus = true; if (Math.random() < .5) avis("😠 « Trop cher pour moi, je pars. »"); } return c; };
+  const ve0 = vendre; vendre = function (q, b) { ve0(q, b); R.hyg = Math.max(0, (R.hyg ?? 100) - q.plats.length); if (Math.random() < .12) avis((R.hyg < 50 ? "🤢 « La salle est sale. »" : b ? "🤩 « Cuisiné par le patron, excellent ! »" : "😋 « Très bon " + PLATS[q.plats[0]][0] + " ! »")); };
+  const si0 = simuler; simuler = function (dh) {
+    if (R.panne > 0) { R.panne -= dh; return; }
+    const n = R.auj.perdus; refus = false; si0(dh); if (R.auj.perdus > n && !refus && Math.random() < .6) avis("⏳ « Trop lent, je ne reviendrai pas. »");
+  };
+  // ---- Ferme : ingrédients 30 % moins chers ----
+  const co0 = cout; cout = k => co0(k) * (E.ferme ? .7 : 1);
+  // ---- Événements (un tirage par jour, vers 15 h) ----
+  function evenement() {
+    const t = choix(["inspection", "panne", "critique", "braquage", "rien"]);
+    if (t === "inspection") { const ok = (R.hyg ?? 100) >= 50; if (ok) R.rep = Math.min(100, R.rep + 4); else { const p = Math.min(argent, 800); argent -= p; dette += 800 - p; R.rep = Math.max(0, R.rep - 10); } message(ok ? "🧼 Contrôle d'hygiène réussi" : "🚫 Contrôle raté : amende 800 $"); avis(ok ? "✅ Contrôle d'hygiène réussi" : "❌ Amende d'hygiène"); }
+    if (t === "panne") { R.panne = 4; message("⚡ Panne électrique au restaurant ! Répare depuis le menu"); }
+    if (t === "critique") { const bon = (R.hyg ?? 100) >= 60 && R.auj.perdus <= R.auj.servis / 4; R.rep = Math.max(0, Math.min(100, R.rep + (bon ? 12 : -12))); avis("📰 Critique gastronomique : " + (bon ? "⭐⭐⭐⭐⭐" : "⭐⭐")); message("📰 La critique est publiée : " + (bon ? "excellente !" : "mauvaise…")); }
+    if (t === "braquage") { R.braq = 3; message("🚨 Un braqueur rôde devant ton restaurant ! Vas-y vite"); }
+    hud(); sauver();
+  }
+  const nettoyer = () => { R.hyg = 100; ton("interface", 900, .2); message("🧽 Tout est propre"); sauver(); };
+  const mr0 = menuResto; menuResto = function () {
+    mr0(); if (!R) return ajout("🏢 Autres entreprises", menuSocietes);
+    ajout("🧽 Nettoyer (hygiène " + Math.round(R.hyg ?? 100) + " %) : 100 $", () => { if (argent < 100) return; argent -= 100; nettoyer(); hud(); menuResto(); });
+    if (R.panne > 0) ajout("⚡ Réparer la panne : 300 $", () => { if (argent < 300) return; argent -= 300; R.panne = 0; hud(); sauver(); menuResto(); });
+    ajout("💬 Avis des clients", () => ouvrir("💬 Avis", (R.avis?.length ? R.avis : ["Pas encore d'avis"]).map(a => [a]), false, menuResto));
+    ajout("🏢 Autres entreprises", menuSocietes);
+  };
+  function ajout(t, f) { const b = document.createElement("button"); b.textContent = t; b.style.margin = "4px"; b.onclick = f; el("pan").append(b); }
+  // ---- Ferme, garage, taxis : bâtiments sur la plage nord ----
+  const SOC = {
+    ferme: { nom: "🌾 Ferme", prix: 12000, x: -90, col: 0x8a5a3b, toit: 0xc0392b, poste: "ouvrier", sal: 150, gain: [150, 280], frais: 80, desc: "tes ingrédients coûtent 30 % de moins" },
+    garageA: { nom: "🔧 Garage auto", prix: 25000, x: -130, col: 0x9aa0a8, toit: 0x1d6fe0, poste: "mécanicien", sal: 260, gain: [300, 620], frais: 200, desc: "réparations de clients" },
+    taxi: { nom: "🚕 Société de taxis", prix: 20000, x: -170, col: 0xffd23f, toit: 0x23262d, poste: "chauffeur", sal: 220, gain: [240, 520], frais: 150, desc: "courses en ville" } };
+  for (const [k, s] of Object.entries(SOC)) {
+    s.porte = { x: s.x, z: COTE + 17 };
+    const g = new THREE.Group(), b = (w, h, p, c, x, y, z) => boite(g, w, h, p, c, s.x + x, y, COTE + 23 + z); scene.add(g);
+    b(12, 5, 8, s.col, 0, 2.5, 0); b(13, .6, 9, s.toit, 0, 5.3, 0); b(3.5, 3, .2, 0x2b2d42, -2.5, 1.5, -4.05); b(3, 2, .15, 0xbfe3f5, 3, 2.4, -4.05);
+    if (k === "ferme") { for (let i = -5; i <= 5; i += 1.4) b(.6, .5, 4, 0x5cae4f, i, .25, -8); b(2, 7, 2, 0xd8d3c4, 7.5, 3.5, 1); }
+    else for (const x of [-4, 3]) { const c = k === "taxi" ? 0xffc300 : 0xd62839; b(2, .6, 3.6, c, x, .8, -8); b(1.8, .6, 1.8, 0xbfe3f5, x, 1.4, -8.2); for (const e of [-1, 1]) for (const z of [-9.2, -6.8]) b(.3, .7, .7, 0x15171c, x + e, .4, z); }
+    immeubles.push({ x: s.x, z: COTE + 23, d: 4, h: 5 }, { x: s.x - 4, z: COTE + 23, d: 2.2, h: 5 }, { x: s.x + 4, z: COTE + 23, d: 2.2, h: 5 });
+    enseigne(s.nom.slice(3).toUpperCase(), s.x, COTE + 19, 7.5);
+  }
+  function menuSocietes() { ouvrir("🏢 Entreprises · " + argent + " $", Object.entries(SOC).map(([k, s]) => [s.nom + (E[k] ? " · " + E[k].emp + " " + s.poste + "(s)" : " : " + s.prix + " $"), () => menuSoc(k)]), false, menuResto); }
+  function menuSoc(k) {
+    const s = SOC[k], e = E[k], maj = f => () => { f(); hud(); sauver(); menuSoc(k); };
+    ouvrir(s.nom + " · " + argent + " $", !e ? [[s.desc], ["Acheter : " + s.prix + " $", maj(() => { argent -= s.prix; E[k] = { emp: 1, niv: 0, bilan: [] }; }), argent < s.prix]] : [
+      [e.emp + "/6 " + s.poste + "(s) · " + s.sal + " $/jour chacun · frais " + s.frais + " $/jour"],
+      { ligne: [["➖ Renvoyer", maj(() => e.emp--), e.emp <= 0], ["➕ Embaucher", maj(() => e.emp++), e.emp >= 6]] },
+      ["⬆ Matériel " + e.niv + "/3 (+20 % de revenus) : " + 6000 * (e.niv + 1) + " $", maj(() => { argent -= 6000 * (e.niv + 1); e.niv++; }), e.niv >= 3 || argent < 6000 * (e.niv + 1)],
+      ...e.bilan.map(t => [t])], false, menuSocietes);
+  }
+  function soirSocietes() {
+    let total = 0;
+    for (const [k, e] of Object.entries(E)) { const s = SOC[k]; let ca = 0; for (let i = 0; i < e.emp; i++) ca += hasard(...s.gain) * (1 + .2 * e.niv);
+      const net = Math.round(ca - e.emp * s.sal - s.frais); total += net; e.bilan.unshift("📅 Ventes " + Math.round(ca) + " · charges " + (e.emp * s.sal + s.frais) + " · résultat " + net + " $"); e.bilan.length = Math.min(5, e.bilan.length); }
+    if (total >= 0) argent += total; else { const p = Math.min(argent, -total); argent -= p; dette += -total - p; }
+    if (Object.keys(E).length) { message("🏢 Entreprises : " + (total >= 0 ? "+" : "") + total + " $"); hud(); sauver(); }
+  }
+  // ---- Salle du restaurant ----
+  function entrerSalle() {
+    if (chaleur && calme < 2) return message("Impossible : la police te voit !");
+    dedans = { nom: "Restaurant", taille: 12, type: 0, soin: 0, zone: LOTS[R.lot].porte, resto: true }; interieur.clear();
+    const b = (w, h, p, c, x, y, z) => boite(interieur, w, h, p, c, PIECE + x, y, z);
+    b(24, .5, 24, 0xa9744f, 0, -.25, 0); b(24, 4, .5, 0xf4ead5, 0, 2, 12); for (const x of [-12, 12]) b(.5, 4, 24, 0xf4ead5, x, 2, 0); b(3, .05, 1.4, 0x2bb34a, 0, .03, -10.5);
+    b(14, 1.2, 1.2, 0x5c3a21, 0, .6, 6); b(14.2, .15, 1.4, 0xdfe6ea, 0, 1.25, 6);
+    for (const x of [-7, -3, 3, 7]) { b(2.4, 1.1, 1.4, 0x9aa0a8, x, .55, 10.5); b(.6, .1, .6, 0x15171c, x - .5, 1.15, 10.5); b(.6, .1, .6, 0xff7b00, x + .5, 1.15, 10.5); b(1.8, .6, 1, 0x555b66, x, 3, 11.4); }
+    const sieges = [];
+    [[-7, -5], [7, -5], [-7, 0], [7, 0], [0, -4], [0, 1]].slice(0, 3 + up("places")).forEach(([x, z]) => {
+      b(2, .12, 1.4, 0xd94f30, x, 1.05, z); b(.2, 1, .2, 0x333945, x, .5, z); b(.4, .06, .4, 0xffffff, x - .5, 1.14, z);
+      for (const e of [-1, 1]) { b(.7, .12, .7, 0x6b4426, x + e * 1.5, .55, z); b(.12, 1, .7, 0x6b4426, x + e * 1.85, 1, z); sieges.push({ x: x + e * 1.5, z, a: -e * Math.PI / 2 }); }
+    });
+    if (up("deco")) for (const x of [-10.5, 10.5]) for (const z of [-8, 3]) { b(.8, .8, .8, 0xc1440e, x, .4, z); b(1.3, 1.4, 1.3, 0x2f8a46, x, 1.5, z); }
+    const humain = (c, x, z, a) => { const g = creerHumain(c); g.position.set(PIECE + x, 0, z); g.rotation.y = a; interieur.add(g); return g; };
+    salle = { clients: sieges.map(s => { const g = humain(choix([0xff8fab, 0x90dbf4, 0xcaffbf, 0xbdb2ff]), s.x, s.z, s.a); g.position.y = -.3; g.u.jambes.forEach(j => j.rotation.x = -1.5); g.u.bras.forEach(a => a.rotation.x = -.9); return g; }),
+      staff: R.staff.map((e, i) => ({ g: humain(e.role ? 0x15171c : 0xffffff, -5 + i * 2.2, e.role ? 3.5 : 8.5, Math.PI), e, i })) };
+    joueur.pos.set(PIECE, 0, -8); joueur.vy = 0;
+  }
+  const cx2 = contexte; contexte = function () {
+    const p = joueur.pos;
+    if (dedans?.resto) {
+      if (p.z < -8.5 && Math.abs(p.x - PIECE) < 4) return ["SORTIR", quitterMaison];
+      if (p.z > 3.5) return file.length ? ["CUISINER", enCuisine] : (R.hyg ?? 100) < 80 ? ["NETTOYER", nettoyer] : ["GÉRER", menuResto];
+      return ["GÉRER", menuResto];
+    }
+    if (!dedans && !joueur.voiture && R) {
+      const l = LOTS[R.lot].porte;
+      if (dist(p, l) < 5) return R.braq > 0 ? ["REPOUSSER " + (3 - (R.coups || 0)), () => { R.coups = (R.coups || 0) + 1; ton("impacts", 160, .15, "square", .3, 60); if (R.coups >= 3) { R.braq = R.coups = 0; R.rep = Math.min(100, R.rep + 5); message("💪 Braqueur chassé"); } }] : ["ENTRER", entrerSalle];
+    }
+    if (!dedans && !joueur.voiture) for (const [k, s] of Object.entries(SOC)) if (dist(p, s.porte) < 4) return [E[k] ? "GÉRER" : "ACHETER", () => menuSoc(k)];
+    return cx2();
+  };
+  const gc2 = gererCiel; gererCiel = function (dt) {
+    const h = hPrec; gc2(dt);
+    if (h !== null && heure < h) soirSocietes();
+    if (R) {
+      if (h !== null && h < 15 && heure >= 15 && R.ouvert) evenement();
+      if (R.braq > 0 && (R.braq -= dt * 24 / CONFIG.dureeJour) <= 0) { const v = Math.round(R.auj.ca * .4); R.auj.ca -= v; R.coups = 0; avis("🦹 Braquage : " + v + " $ volés"); message("🦹 Le braqueur a volé " + v + " $"); }
+      if (R.braq > 0 && !voleur) { voleur = creerHumain(0x15171c); boite(voleur, .62, .2, .62, 0xd62839, 0, 2.3, 0); }
+      if (voleur) { voleur.visible = R.braq > 0 && !dedans; const l = LOTS[R.lot].porte; voleur.position.set(l.x + 2, 0, l.z + 1); voleur.rotation.y = Math.PI; }
+    } else if (voleur) voleur.visible = false;
+    if (!dedans?.resto) { salle = null; return; }
+    if (!salle || !R) return;
+    salle.clients.forEach((g, i) => { g.visible = i < file.length; if (g.visible) g.u.bras[0].rotation.x = -1.1 + Math.sin(temps * 3 + i) * .25; });
+    for (const { g, e, i } of salle.staff) { g.visible = R.ouvert; if (e.role) { g.position.x = PIECE + Math.sin(temps * .6 + i * 2) * 6; g.rotation.y = Math.cos(temps * .6 + i * 2) > 0 ? Math.PI / 2 : -Math.PI / 2; animer(g, dt); } else g.u.bras.forEach((b, k) => b.rotation.x = -1.2 + Math.sin(temps * 8 + k * 3) * (file.length ? .3 : 0)); }
+  };
+  const li2 = lieux; lieux = () => [...li2(), ...Object.values(SOC).map(s => [s.porte, s.nom.slice(0, 2), "#ffd23f"])];
+  const dn2 = donnees; donnees = () => ({ ...dn2(), societes: E });
+  const ap2 = appliquer; appliquer = function (d) { ap2(d); E = d.societes ? JSON.parse(JSON.stringify(d.societes)) : {}; salle = null; };
+
   const dn = donnees; donnees = () => ({ ...dn(), resto: R, detteResto: dette });
   const ap = appliquer; appliquer = function (d) { ap(d); R = d.resto ? JSON.parse(JSON.stringify(d.resto)) : null; dette = d.detteResto || 0; file = []; hPrec = null; clients.forEach(c => { c.etat = 0; c.g.visible = false; }); };
 }
