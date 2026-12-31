@@ -6915,7 +6915,7 @@ CONFIG.multi = { url: "https://essqlazuvjwgxuophphf.supabase.co", cle: "sb_publi
     "🔧 Tuning": ["Zone rose sur la plage est, en véhicule.", "Jantes, autocollants, néon, aileron, vitres, phares, fumée, toit."],
     "🚓 Police et armée": ["Cache-toi (benne, buisson, planque) ou change de plaques au garage pour perdre tes étoiles.", "Rester immobile près d'un policier = arrestation. 6 étoiles : l'armée.", "Dès 2 étoiles : herses (pneus crevés, répare au garage) et chiens à pied. Sprinte, tire dessus ou monte en véhicule ; ils flairent aussi les cachettes.", "Dès 3 étoiles : barrages. Passe sur le côté ou fonce dans les barrières."],
     "🔫 Armes et banque": ["Armurerie pour acheter armes et munitions.", "Braquage : arme chargée, évite les lasers, perce le coffre, prends les sacs, rapporte-les à la planque."],
-    "🍔 Restaurant": ["Plage nord : achète un des 4 locaux (15 000 $). Menu → Entreprise pour les prix, le personnel et les factures.", "Embauche au moins un cuisinier et un serveur, ou cuisine toi-même (+30 %). Ouvert de 10h à 23h, factures à minuit.", "Perte impayée = dette (2 % par jour). À 10 000 $ : faillite. En ligne, un ami peut travailler chez toi et touche son salaire."],
+    "🍔 Restaurant": ["Plage nord : achète un des 4 locaux (15 000 $). Menu → Entreprise pour les prix, le personnel et les factures.", "Embauche au moins un cuisinier et un serveur, ou cuisine toi-même (+30 %). Ouvert de 10h à 23h, factures à minuit.", "Perte impayée = dette (2 % par jour). À 10 000 $ : faillite. Paiement manuel : tu as 24 h de jeu, sinon la facture devient une dette. Améliorations : places, cuisine, décoration, publicité. En ligne, un ami peut travailler chez toi et touche son salaire."],
     "🎣 Pêche": ["En bateau au large : PÊCHER, FERRER quand ça mord, tape pour remonter. Vente au port.", "24 espèces : les rares mordent mieux au large, avec appâts et bonne canne."],
     "🏠 Maisons et objets": ["Achète une maison sur sa case rose : dormir soigne, le PC sauvegarde, meubles au magasin.", "Commerces et centre commercial : objets dans le Sac. Hôpital pour te soigner."],
     "🎡 Loisirs": ["Emotes : bouton 😀 (ou G). Mode photo : Menu → Photo (ou V), glisse pour tourner, puis Capturer.", "Plongée : rejoins la bouée 🤿 en bateau. MONTER/DESCENDRE, surveille l'oxygène, ramasse les trésors des épaves. Le sous-marin protège des requins et va 2 fois plus vite. Approche un poisson et tape HARPONNER (les gros demandent plusieurs coups), puis vends au port ; sans air tu perds la moitié.", "Fête foraine dès 19 h, métro et bus pour voyager, animaux à caresser, étoiles secrètes."],
@@ -8270,10 +8270,13 @@ c=mix(c,mix(vec3(1.),bas,couv*.6)*(1.-nuit*.82),a*.85);gl_FragColor=vec4(c,1.);}
   const EMP = [["Novice", 180, 4], ["Confirmé", 320, 7], ["Expert", 500, 11]], PRENOMS = ["Lina", "Hugo", "Nora", "Yanis", "Emma", "Karim", "Jade", "Paul"];
   let R = null, dette = 0, file = [], hPrec = null, tNet = 0, id = 1;
   const distants = new Map();                            // restaurants des autres joueurs
+  const UP = { places: ["🪑 Places clients", 3000, 4, "+4 clients en attente, +8 % d'affluence"], cuisine: ["🍳 Cuisine équipée", 5000, 3, "+20 % de vitesse du personnel"],
+    deco: ["🌺 Décoration", 4000, 3, "les clients acceptent des prix 8 % plus hauts"], pub: ["📣 Publicité", 2500, 3, "+15 % d'affluence"] };
+  const up = k => R?.up?.[k] || 0;
   const jourVide = () => ({ ca: 0, mat: 0, plats: 0, servis: 0, perdus: 0, perso: 0 });
   const cours = j => { const o = {}; Object.keys(ING).forEach((k, i) => o[k] = +(ING[k][1] * (1 + .25 * Math.sin(j * 1.7 + i * 2.3))).toFixed(2)); o.elec = +(.3 * (1 + .3 * Math.sin(j * .9))).toFixed(2); return o; };
   const cout = k => PLATS[k][2].reduce((s, i) => s + cours(R?.jour || 0)[i], 0);
-  const capacite = role => R.staff.filter(e => e.role === role).reduce((s, e) => s + EMP[e.niv][2], 0);
+  const capacite = role => R.staff.filter(e => e.role === role).reduce((s, e) => s + EMP[e.niv][2], 0) * (1 + .2 * up('cuisine'));
   const lotPris = i => [...distants.values()].some(d => d.lot === i);
   const moi = () => window.reseau?.moi().de;
   const env = p => window.reseau?.canal()?.send({ type: "broadcast", event: "resto", payload: { ...p, de: moi(), n: window.reseau.moi().n } });
@@ -8302,7 +8305,7 @@ c=mix(c,mix(vec3(1.),bas,couv*.6)*(1.-nuit*.82),a*.85);gl_FragColor=vec4(c,1.);}
   const humain = c => { const g = creerHumain(c); g.visible = false; return g; };
   function venir() {
     let c = clients.find(c => !c.etat);
-    if (!c) { if (clients.length >= 8) return null; clients.push(c = { g: humain(choix([0xff8fab, 0x90dbf4, 0xcaffbf, 0xbdb2ff, 0xfdffb6])), n: clients.length }); }
+    if (!c) { if (clients.length >= 8 + 2 * up('places')) return null; clients.push(c = { g: humain(choix([0xff8fab, 0x90dbf4, 0xcaffbf, 0xbdb2ff, 0xfdffb6])), n: clients.length }); }
     const l = LOTS[R.lot]; c.etat = 1; c.g.visible = true; c.g.position.set(l.x + hasard(-12, 12), 0, COTE + 2);
     c.but = { x: l.x + (c.n & 1 ? 4 : -4) + (c.n & 2 ? 1.2 : -1.2), z: l.z - (c.n & 4 ? 10 : 7) }; return c;
   }
@@ -8319,9 +8322,26 @@ c=mix(c,mix(vec3(1.),bas,couv*.6)*(1.-nuit*.82),a*.85);gl_FragColor=vec4(c,1.);}
     }
   }
 
+  let plus = null, sigPlus = "";                        // tables achetées, visibles sur la terrasse
+  function majTables() {
+    const sig = R ? R.lot + "_" + up("places") : "";
+    if (sig === sigPlus) return; sigPlus = sig;
+    if (plus) scene.remove(plus); plus = null; if (!up("places")) return;
+    const l = LOTS[R.lot]; plus = new THREE.Group(); scene.add(plus);
+    [[-9, -8], [9, -8], [0, -12], [-9, -12]].slice(0, up("places")).forEach(([x, z]) => {
+      const b = (w, h, p, c, X, Y, Z) => boite(plus, w, h, p, c, l.x + x + X, Y, l.z + z + Z);
+      b(1.6, .15, 1.6, 0xa9744f, 0, 1, 0); b(.2, 1, .2, 0x333945, 0, .5, 0); for (const e of [-1.2, 1.2]) { b(.7, .12, .7, 0xd94f30, e, .6, 0); b(.12, .9, .7, 0xd94f30, e * 1.3, 1, 0); }
+    });
+  }
+  function ameliorer() {
+    ouvrir("⬆ Améliorations · " + argent + " $", Object.entries(UP).map(([k, [nom, base, max, desc]]) => { const n = up(k), p = base * (n + 1);
+      return [nom + " " + n + "/" + max + (n >= max ? " · MAX" : " : " + p + " $") + " (" + desc + ")", () => { argent -= p; (R.up ||= {})[k] = n + 1; hud(); sauver(); ameliorer(); }, n >= max || argent < p]; }), false, menuResto);
+  }
+  const payerFacture = () => { const v = Math.min(argent, R.du); argent -= v; R.du -= v; hud(); sauver(); menuResto(); };
+
   // ---- Simulation ----
   function commande() {                                  // le client refuse si c'est trop cher
-    const veut = k => Math.random() < Math.max(0, Math.min(1, 2 - R.prix[k] / PLATS[k][1]));
+    const veut = k => Math.random() < Math.max(0, Math.min(1, 2 - R.prix[k] / (PLATS[k][1] * (1 + .08 * up('deco')))));
     const plat = choix(["burger", "burger", "pizza", "pizza", "steak", "salade", "frites"]); if (!veut(plat)) return null;
     const l = [plat]; if (Math.random() < .6 && veut("boisson")) l.push("boisson"); if (Math.random() < .25 && veut("dessert")) l.push("dessert"); return l;
   }
@@ -8332,8 +8352,8 @@ c=mix(c,mix(vec3(1.),bas,couv*.6)*(1.-nuit*.82),a*.85);gl_FragColor=vec4(c,1.);}
   function simuler(dh) {
     if (!R.ouvert || heure < OUV || heure >= FERM) { file.forEach(q => partir(q.c)); file = []; return; }
     const pointe = (heure >= 12 && heure < 14) || (heure >= 19 && heure < 22) ? 12 : 4, ratio = Object.keys(PLATS).reduce((s, k) => s + R.prix[k] / PLATS[k][1], 0) / 7;
-    const demande = pointe * (.4 + R.rep / 100) * Math.max(.3, Math.min(1.3, 1.6 - .6 * ratio)) * (1 - .25 * amb.pluie);
-    if (Math.random() < demande * dh && file.length < 12) {
+    const demande = pointe * (.4 + R.rep / 100) * Math.max(.3, Math.min(1.3, 1.6 - .6 * ratio)) * (1 - .25 * amb.pluie) * (1 + .08 * up('places') + .15 * up('pub'));
+    if (Math.random() < demande * dh && file.length < 8 + 4 * up('places')) {
       const plats = commande();
       if (plats) file.push({ plats, att: 0, c: dist(joueur.pos, LOTS[R.lot]) < 90 ? venir() : null }); else { R.auj.perdus++; R.rep = Math.max(0, R.rep - .3); }
     }
@@ -8348,11 +8368,13 @@ c=mix(c,mix(vec3(1.),bas,couv*.6)*(1.-nuit*.82),a*.85);gl_FragColor=vec4(c,1.);}
     const tva = Math.round(a.ca * .1), impot = Math.round(Math.max(0, a.ca - a.mat - sal - elec - local - tva) * .2), interet = Math.round(dette * .02);
     const net = Math.round(a.ca - a.mat - sal - elec - local - tva - impot);
     dette += interet;
-    if (net >= 0) argent += net; else { const paye = Math.min(argent, -net); argent -= paye; dette += -net - paye; }
+    if (R.du) { dette += R.du; message("⚠ Facture non payée : " + R.du + " $ ajoutés à ta dette"); R.du = 0; }      // délai de 24 h dépassé
+    if (R.auto === false) { argent += Math.round(a.ca); R.du = Math.round(a.ca) - net; }
+    else if (net >= 0) argent += net; else { const paye = Math.min(argent, -net); argent -= paye; dette += -net - paye; }
     R.jours.unshift({ j: R.jour, ca: Math.round(a.ca), mat: Math.round(a.mat), sal, elec, local, tva, impot, interet, net, servis: a.servis, perdus: a.perdus });
     R.jours.length = Math.min(R.jours.length, 7); R.jour++; R.auj = jourVide();
     if (dette >= LIMITE && R.ouvert) { R.ouvert = false; message("💥 Faillite ! Rembourse ta dette ou abandonne le restaurant"); }
-    else message("🧾 " + R.nom + " : " + (net >= 0 ? "bénéfice +" : "perte ") + net + " $"); hud(); sauver();
+    else message("🧾 " + R.nom + " : " + (R.du ? "facture de " + R.du + " $ à payer sous 24 h" : (net >= 0 ? "bénéfice +" : "perte ") + net + " $")); hud(); sauver();
   }
 
   // ---- Cuisine à la main (patron : +30 % ; employé joueur : salaire) ----
@@ -8398,8 +8420,10 @@ c=mix(c,mix(vec3(1.),bas,couv*.6)*(1.-nuit*.82),a*.85);gl_FragColor=vec4(c,1.);}
     ouvrir("🍔 " + R.nom + " · " + argent + " $", [info((R.ouvert ? "🟢 Ouvert (10h-23h)" : "🔴 Fermé") + " · ⭐ " + Math.round(R.rep) + "/100 · en attente : " + file.length + (dette ? " · dette " + dette + " $" : "")),
       [R.ouvert ? "Fermer le restaurant" : "Ouvrir le restaurant", () => { if (!R.ouvert && dette >= LIMITE) return message("Dette trop grande : rembourse d'abord"); R.ouvert = !R.ouvert; sauver(); menuResto(); }],
       ["👨‍🍳 Cuisiner (+30 %)", () => dist(joueur.pos, LOTS[R.lot].porte) < 15 ? enCuisine() : message("Va au restaurant pour cuisiner")],
-      { ligne: [["🏷 Prix", prix], ["👥 Personnel", personnel]] }, { ligne: [["📊 Ventes et factures", bilan], ["💳 Dette", rembourser, !dette]] },
-      ["🚪 Abandonner le restaurant (la dette reste)", () => { if (!confirm("Abandonner " + R.nom + " ? La dette reste à payer.")) return; R = null; file = []; clients.forEach(partir); sauver(); menuResto(); }]], false, menuPrincipal);
+      { ligne: [["🏷 Prix", prix], ["👥 Personnel", personnel]] }, { ligne: [["📊 Ventes et factures", bilan], ["💳 Dette", rembourser, !dette]] }, ["⬆ Améliorer le restaurant", ameliorer],
+      ["Paiement des factures : " + (R.auto === false ? "✋ MANUEL" : "🔁 AUTOMATIQUE"), () => { R.auto = R.auto === false; sauver(); menuResto(); }],
+      ...(R.du ? [["💸 Payer la facture : " + R.du + " $ (avant minuit)", payerFacture, argent <= 0, "background:#c98a00"]] : []),
+      ["🚪 Abandonner le restaurant (la dette reste)", () => { if (!confirm("Abandonner " + R.nom + " ? La dette reste à payer.")) return; dette += R.du || 0; R = null; file = []; clients.forEach(partir); sauver(); menuResto(); }]], false, menuPrincipal);
   }
   const acheter = i => ouvrir("🍔 Local " + (i + 1), [["Acheter : " + PRIX_LOCAL + " $", () => {
     argent -= PRIX_LOCAL; R = { lot: i, nom: "Chez " + (window.reseau?.moi().n || "moi"), prix: Object.fromEntries(Object.entries(PLATS).map(([k, p]) => [k, p[1]])), staff: [], rep: 40, ouvert: true, jour: 0, jours: [], auj: jourVide() };
@@ -8434,7 +8458,7 @@ c=mix(c,mix(vec3(1.),bas,couv*.6)*(1.-nuit*.82),a*.85);gl_FragColor=vec4(c,1.);}
     if (hPrec !== null && heure < hPrec && R) cloture();
     hPrec = heure;
     if (R) simuler(dt * 24 / CONFIG.dureeJour);
-    animerSalle(dt);
+    animerSalle(dt); majTables();
     voyants.forEach((v, i) => v.material.color.setHex((R?.lot === i && R.ouvert) || [...distants.values()].some(d => d.lot === i && d.q) ? 0x2bff6a : 0x888888));
     if ((tNet -= dt) <= 0) { tNet = 3;
       for (const [k, d] of distants) if (Date.now() - d.vu > 12000) distants.delete(k);
